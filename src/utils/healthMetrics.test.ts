@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildSmoothCurvePath,
+  buildTrendPoints,
+  calculateBmi,
+  classifyBloodPressure,
+  classifyBmi,
+  classifyHeartRate,
+  computeEffectiveAge,
+  computePeriodStats,
+  filterRecordsByDateQuery,
+  filterRecordsByPeriod,
+  filterRecordsLastMonth,
+  generateSeedRecords,
+  getAgeBpReferenceRange,
+  getAgeHrReferenceRange,
+  getBmiReferenceRange,
+  getWeightReferenceRange,
+  isHomeDraftExpired,
+  recordsToCsv,
+  validateEntryInput,
+} from './healthMetrics';
+
+test('calculateBmi computes BMI accurately to 1 decimal place', () => {
+  assert.equal(calculateBmi(172, 68.5), 23.2);
+  assert.equal(calculateBmi(180, 81), 25);
+  assert.equal(calculateBmi(0, 70), 0);
+});
+
+test('computeEffectiveAge increments age by 1 every calendar year', () => {
+  assert.equal(computeEffectiveAge(null, null, new Date('2026-12-05')), null);
+  assert.equal(computeEffectiveAge(30, 2026, new Date('2026-12-05')), 30);
+  assert.equal(computeEffectiveAge(30, 2026, new Date('2027-01-01')), 31);
+  assert.equal(computeEffectiveAge(30, 2026, new Date('2031-06-15')), 35);
+});
+
+test('isHomeDraftExpired keeps same-day drafts and expires after 1 day', () => {
+  const morning = new Date('2026-12-06T08:00:00').getTime();
+  assert.equal(isHomeDraftExpired(morning, new Date('2026-12-06T20:30:00')), false);
+  assert.equal(isHomeDraftExpired(morning, new Date('2026-12-07T00:05:00')), true);
+  assert.equal(isHomeDraftExpired(morning, new Date('2026-12-07T08:00:00')), true);
+  assert.equal(isHomeDraftExpired(0, new Date('2026-12-06T08:00:00')), true);
+});
+
+test('getAgeBpReferenceRange returns age-appropriate systolic and diastolic bounds', () => {
+  assert.deepEqual(getAgeBpReferenceRange(null), {
+    ageLabel: '一般成人',
+    sysMin: 90,
+    sysMax: 120,
+    diaMin: 60,
+    diaMax: 80,
+  });
+  assert.deepEqual(getAgeBpReferenceRange(10), {
+    ageLabel: '10 歲',
+    sysMin: 90,
+    sysMax: 115,
+    diaMin: 55,
+    diaMax: 75,
+  });
+  assert.deepEqual(getAgeBpReferenceRange(30), {
+    ageLabel: '30 歲',
+    sysMin: 90,
+    sysMax: 120,
+    diaMin: 60,
+    diaMax: 80,
+  });
+  assert.deepEqual(getAgeBpReferenceRange(65), {
+    ageLabel: '65 歲',
+    sysMin: 100,
+    sysMax: 130,
+    diaMin: 60,
+    diaMax: 85,
+  });
+});
+
+test('getAgeHrReferenceRange and getWeightReferenceRange compute clinical bounds', () => {
+  assert.deepEqual(getAgeHrReferenceRange(null), { ageLabel: '一般成人', min: 60, max: 100 });
+  assert.deepEqual(getAgeHrReferenceRange(8), { ageLabel: '8 歲', min: 70, max: 110 });
+  assert.deepEqual(getAgeHrReferenceRange(65), { ageLabel: '65 歲', min: 60, max: 100 });
+
+  assert.deepEqual(getWeightReferenceRange(172, 65), {
+    label: '65 歲 · 身高 172 cm 正常體重',
+    min: 54.7,
+    max: 71,
+  });
+  assert.equal(getWeightReferenceRange(0, 30), null);
+
+  assert.deepEqual(getBmiReferenceRange(null), { ageLabel: '一般成人', min: 18.5, max: 24 });
+  assert.deepEqual(getBmiReferenceRange(10), { ageLabel: '10 歲', min: 15, max: 22 });
+  assert.deepEqual(getBmiReferenceRange(30), { ageLabel: '30 歲', min: 18.5, max: 24 });
+});
+
+test('clinical classification helpers categorize BP, HR, and BMI properly', () => {
+  assert.deepEqual(classifyBloodPressure(116, 74), { label: '正常', tone: 'normal' });
+  assert.deepEqual(classifyBloodPressure(125, 76), { label: '血壓偏高', tone: 'elevated' });
+  assert.deepEqual(classifyBloodPressure(134, 84), { label: '高血壓一期', tone: 'warning' });
+  assert.deepEqual(classifyBloodPressure(148, 94), { label: '高血壓二期', tone: 'alert' });
+  assert.deepEqual(classifyHeartRate(72), { label: '正常', tone: 'normal' });
+  assert.deepEqual(classifyHeartRate(54), { label: '偏慢', tone: 'elevated' });
+  assert.deepEqual(classifyHeartRate(108), { label: '偏快', tone: 'warning' });
+  assert.deepEqual(classifyBmi(22.4), { label: '健康體位', tone: 'normal' });
+  assert.deepEqual(classifyBmi(25.2), { label: '過重', tone: 'warning' });
+});
+
+test('validateEntryInput validates arm, ranges, and systolic > diastolic', () => {
+  const invalid = validateEntryInput({
+    recordedAt: '2026-12-05T08:00',
+    arm: 'left',
+    systolic: '80',
+    diastolic: '90',
+    heartRate: '250',
+    heightCm: '',
+    weightKg: '68',
+  });
+  assert.equal(invalid.valid, false);
+  assert.ok(invalid.errors.systolic);
+  assert.ok(invalid.errors.heartRate);
+  assert.ok(invalid.errors.heightCm);
+
+  const valid = validateEntryInput({
+    recordedAt: '2026-12-05T08:30',
+    arm: 'right',
+    systolic: '122',
+    diastolic: '78',
+    heartRate: '70',
+    heightCm: '172',
+    weightKg: '68.5',
+    note: '  晨間測量  ',
+  });
+  assert.equal(valid.valid, true);
+  assert.equal(valid.parsed?.arm, 'right');
+  assert.equal(valid.parsed?.systolic, 122);
+  assert.equal(valid.parsed?.note, '晨間測量');
+
+  const partial = validateEntryInput(
+    {
+      recordedAt: '2026-12-05T08:30',
+      arm: 'left',
+      systolic: '120',
+      diastolic: '80',
+      heartRate: '',
+      heightCm: '',
+      weightKg: '68',
+    },
+    { bp: true, heartRate: false, weight: true, height: false }
+  );
+  assert.equal(partial.valid, true);
+  assert.equal(partial.parsed?.heartRate, null);
+  assert.equal(partial.parsed?.heightCm, null);
+  assert.equal(partial.parsed?.systolic, 120);
+});
+
+test('filterRecordsByDateQuery finds records by day number, month/day, or full date', () => {
+  const ref = new Date('2026-12-05T12:00:00');
+  const seed = generateSeedRecords(ref);
+
+  const day5 = filterRecordsByDateQuery(seed, '5號');
+  assert.ok(day5.length >= 1);
+  assert.ok(day5.every((r) => new Date(r.recordedAt).getDate() === 5));
+
+  const dec4 = filterRecordsByDateQuery(seed, '12/4');
+  assert.equal(dec4.length, 1);
+  assert.ok(dec4[0].recordedAt.startsWith('2026-12-04'));
+
+  const isoDate = filterRecordsByDateQuery(seed, '2026-12-03');
+  assert.equal(isoDate.length, 1);
+  assert.ok(isoDate[0].recordedAt.startsWith('2026-12-03'));
+});
+
+test('filterRecordsByPeriod, computePeriodStats, and buildSmoothCurvePath work across 1W/1M/1Y', () => {
+  const ref = new Date('2026-12-05T12:00:00');
+  const seed = generateSeedRecords(ref);
+
+  const week = filterRecordsByPeriod(seed, '1W', ref);
+  const month = filterRecordsByPeriod(seed, '1M', ref);
+  const year = filterRecordsByPeriod(seed, '1Y', ref);
+
+  assert.equal(week.length, 7);
+  assert.equal(month.length, 16);
+  assert.equal(year.length, seed.length);
+
+  const lastMonth = filterRecordsLastMonth(seed, ref);
+  assert.equal(lastMonth.length, 16);
+  assert.ok(new Date(lastMonth[0].recordedAt) >= new Date(lastMonth[lastMonth.length - 1].recordedAt));
+
+  const weekStats = computePeriodStats(week);
+  assert.equal(weekStats.count, 7);
+  assert.ok(weekStats.systolic && weekStats.systolic.avg > 100);
+
+  const weekPoints = buildTrendPoints(week, '1W');
+  assert.equal(weekPoints.length, 7);
+
+  const curve = buildSmoothCurvePath([
+    { x: 0, y: 100 },
+    { x: 50, y: 80 },
+    { x: 100, y: 90 },
+  ]);
+  assert.ok(curve.startsWith('M 0.00 100.00 C '));
+});
+
+test('recordsToCsv exports BOM-prefixed UTF-8 CSV including measurement arm', () => {
+  const ref = new Date('2026-12-05T12:00:00');
+  const seed = generateSeedRecords(ref).slice(0, 2);
+  const csv = recordsToCsv(seed);
+  assert.ok(csv.startsWith('\uFEFF日期時間,量測手臂,收縮壓(mmHg),舒張壓(mmHg)'));
+  assert.ok(csv.includes('左手'));
+  assert.equal(csv.trim().split('\n').length, 3);
+});

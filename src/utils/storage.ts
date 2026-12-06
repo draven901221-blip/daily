@@ -1,0 +1,192 @@
+import {
+  DEFAULT_ENABLED_METRICS,
+  EnabledMetrics,
+  Gender,
+  HealthRecord,
+  HomeEntryDraft,
+  MeasurementArm,
+  generateSeedRecords,
+  isHomeDraftExpired,
+  sortRecordsDesc,
+} from './healthMetrics';
+
+const RECORDS_STORAGE_KEY = 'pulselog_health_records_v1';
+const INITIALIZED_STORAGE_KEY = 'pulselog_initialized_v1';
+const SETTINGS_STORAGE_KEY = 'pulselog_settings_v1';
+const HOME_DRAFT_STORAGE_KEY = 'pulselog_home_entry_draft_v1';
+
+export interface AppSettings {
+  gender: Gender;
+  defaultArm: MeasurementArm;
+  defaultHeightCm: number;
+  ageBase: number | null;
+  ageBaseYear: number | null;
+  enabledMetrics: EnabledMetrics;
+}
+
+const DEFAULT_SETTINGS: AppSettings = {
+  gender: 'male',
+  defaultArm: 'left',
+  defaultHeightCm: 172,
+  ageBase: null,
+  ageBaseYear: null,
+  enabledMetrics: { ...DEFAULT_ENABLED_METRICS },
+};
+
+function isNumberOrNull(v: unknown): v is number | null {
+  return v === null || (typeof v === 'number' && Number.isFinite(v));
+}
+
+export function loadStoredRecords(): HealthRecord[] {
+  try {
+    const initialized = window.localStorage.getItem(INITIALIZED_STORAGE_KEY);
+    const raw = window.localStorage.getItem(RECORDS_STORAGE_KEY);
+
+    if (!initialized) {
+      const seed = generateSeedRecords(new Date());
+      saveStoredRecords(seed);
+      window.localStorage.setItem(INITIALIZED_STORAGE_KEY, '1');
+      return seed;
+    }
+
+    if (!raw) {
+      return [];
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return sortRecordsDesc(
+      parsed
+        .filter(
+          (item): item is Omit<HealthRecord, 'arm'> & { arm?: MeasurementArm } =>
+            typeof item === 'object' &&
+            item !== null &&
+            typeof item.id === 'string' &&
+            typeof item.recordedAt === 'string' &&
+            isNumberOrNull(item.systolic) &&
+            isNumberOrNull(item.diastolic) &&
+            isNumberOrNull(item.heartRate) &&
+            isNumberOrNull(item.heightCm) &&
+            isNumberOrNull(item.weightKg)
+        )
+        .map((item) => ({
+          ...item,
+          arm: item.arm === 'right' ? 'right' : 'left',
+        }))
+    );
+  } catch {
+    return generateSeedRecords(new Date());
+  }
+}
+
+export function saveStoredRecords(records: HealthRecord[]): void {
+  try {
+    window.localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(sortRecordsDesc(records)));
+    window.localStorage.setItem(INITIALIZED_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function resetToSeedRecords(): HealthRecord[] {
+  const seed = generateSeedRecords(new Date());
+  saveStoredRecords(seed);
+  return seed;
+}
+
+export function loadAppSettings(): AppSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw);
+    const rawEnabled = parsed?.enabledMetrics;
+    return {
+      gender: parsed?.gender === 'female' ? 'female' : 'male',
+      defaultArm: parsed?.defaultArm === 'right' ? 'right' : 'left',
+      defaultHeightCm:
+        typeof parsed?.defaultHeightCm === 'number' &&
+        parsed.defaultHeightCm >= 50 &&
+        parsed.defaultHeightCm <= 250
+          ? parsed.defaultHeightCm
+          : DEFAULT_SETTINGS.defaultHeightCm,
+      ageBase:
+        typeof parsed?.ageBase === 'number' &&
+        Number.isInteger(parsed.ageBase) &&
+        parsed.ageBase >= 0 &&
+        parsed.ageBase <= 150
+          ? parsed.ageBase
+          : null,
+      ageBaseYear:
+        typeof parsed?.ageBaseYear === 'number' &&
+        Number.isInteger(parsed.ageBaseYear) &&
+        parsed.ageBaseYear >= 1900 &&
+        parsed.ageBaseYear <= 3000
+          ? parsed.ageBaseYear
+          : null,
+      enabledMetrics: {
+        bp: typeof rawEnabled?.bp === 'boolean' ? rawEnabled.bp : true,
+        heartRate: typeof rawEnabled?.heartRate === 'boolean' ? rawEnabled.heartRate : true,
+        weight: typeof rawEnabled?.weight === 'boolean' ? rawEnabled.weight : true,
+        age: typeof rawEnabled?.age === 'boolean' ? rawEnabled.age : true,
+        height: typeof rawEnabled?.height === 'boolean' ? rawEnabled.height : true,
+      },
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveAppSettings(settings: AppSettings): void {
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadHomeEntryDraft(now: Date = new Date()): HomeEntryDraft | null {
+  try {
+    const raw = window.localStorage.getItem(HOME_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      typeof parsed.updatedAt !== 'number' ||
+      isHomeDraftExpired(parsed.updatedAt, now)
+    ) {
+      window.localStorage.removeItem(HOME_DRAFT_STORAGE_KEY);
+      return null;
+    }
+    return {
+      recordedAt: typeof parsed.recordedAt === 'string' ? parsed.recordedAt : '',
+      arm: parsed.arm === 'right' ? 'right' : 'left',
+      systolic: typeof parsed.systolic === 'string' ? parsed.systolic : '',
+      diastolic: typeof parsed.diastolic === 'string' ? parsed.diastolic : '',
+      heartRate: typeof parsed.heartRate === 'string' ? parsed.heartRate : '',
+      weightKg: typeof parsed.weightKg === 'string' ? parsed.weightKg : '',
+      updatedAt: parsed.updatedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveHomeEntryDraft(draft: HomeEntryDraft): void {
+  try {
+    window.localStorage.setItem(HOME_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearHomeEntryDraft(): void {
+  try {
+    window.localStorage.removeItem(HOME_DRAFT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "脈動日誌 PulseLog — 日常身體數據紀錄",
+  "description": "記錄每日日期時間、收縮壓、舒張壓、心率、身高與體重，並提供一週、一月、一年的健康趨勢圖表分析。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
