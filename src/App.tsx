@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ClipboardList, FilePlus2, LineChart, Menu, Settings, X } from 'lucide-react';
 import { EntryForm } from './components/EntryForm';
 import { HomeRecordPage } from './components/HomeRecordPage';
-import { OfflineIndicator } from './components/OfflineIndicator';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import { RecordsTablePage } from './components/RecordsTablePage';
 import { SettingsPage } from './components/SettingsPage';
 import { TrendsPage } from './components/TrendsPage';
@@ -137,12 +135,9 @@ export default function App() {
             </a>
           </div>
 
-          {/* Right: Install App Button (when installable / mobile) + Current Section */}
-          <div className="flex items-center gap-3">
-            <PWAInstallButton />
-            <div className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
-              {currentTabTitle}
-            </div>
+          {/* Subtle Current Section Indicator on Right */}
+          <div className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
+            {currentTabTitle}
           </div>
 
           {/* Top-Left Pop-Out Menu Dropdown */}
@@ -291,7 +286,6 @@ export default function App() {
           </div>
         )}
       </dialog>
-      <OfflineIndicator />
     </div>
   );
 }

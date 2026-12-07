@@ -163,6 +163,7 @@ export function loadHomeEntryDraft(now: Date = new Date()): HomeEntryDraft | nul
     }
     return {
       recordedAt: typeof parsed.recordedAt === 'string' ? parsed.recordedAt : '',
+      recordedAtManual: Boolean(parsed.recordedAtManual),
       arm: parsed.arm === 'right' ? 'right' : 'left',
       systolic: typeof parsed.systolic === 'string' ? parsed.systolic : '',
       diastolic: typeof parsed.diastolic === 'string' ? parsed.diastolic : '',

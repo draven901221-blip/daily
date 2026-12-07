@@ -83,6 +83,7 @@ export interface ChartPoint {
 
 export interface HomeEntryDraft {
   recordedAt: string;
+  recordedAtManual?: boolean;
   arm: MeasurementArm;
   systolic: string;
   diastolic: string;
@@ -282,7 +283,8 @@ export function classifyBmi(bmi: number): { label: string; tone: StatusTone } {
 
 export function validateEntryInput(
   input: HealthRecordInput,
-  enabled: Pick<EnabledMetrics, 'bp' | 'heartRate' | 'weight' | 'height'> = DEFAULT_ENABLED_METRICS
+  enabled: Pick<EnabledMetrics, 'bp' | 'heartRate' | 'weight' | 'height'> = DEFAULT_ENABLED_METRICS,
+  options?: { countHeightAsEntry?: boolean }
 ): ValidationResult {
   const errors: Partial<Record<keyof HealthRecordInput, string>> = {};
 
@@ -295,34 +297,42 @@ export function validateEntryInput(
   let parsedSystolic: number | null = null;
   let parsedDiastolic: number | null = null;
   if (enabled.bp) {
-    const systolic = Number(input.systolic);
-    if (input.systolic.trim() === '' || !Number.isFinite(systolic) || !Number.isInteger(systolic)) {
-      errors.systolic = '請輸入收縮壓';
-    } else if (systolic < 60 || systolic > 260) {
-      errors.systolic = '收縮壓應介於 60–260 mmHg';
-    } else {
-      parsedSystolic = systolic;
+    if (input.systolic.trim() !== '') {
+      const systolic = Number(input.systolic);
+      if (!Number.isFinite(systolic) || !Number.isInteger(systolic)) {
+        errors.systolic = '收縮壓請輸入整數';
+      } else if (systolic < 60 || systolic > 260) {
+        errors.systolic = '收縮壓應介於 60–260 mmHg';
+      } else {
+        parsedSystolic = systolic;
+      }
     }
 
-    const diastolic = Number(input.diastolic);
-    if (input.diastolic.trim() === '' || !Number.isFinite(diastolic) || !Number.isInteger(diastolic)) {
-      errors.diastolic = '請輸入舒張壓';
-    } else if (diastolic < 30 || diastolic > 160) {
-      errors.diastolic = '舒張壓應介於 30–160 mmHg';
-    } else {
-      parsedDiastolic = diastolic;
+    if (input.diastolic.trim() !== '') {
+      const diastolic = Number(input.diastolic);
+      if (!Number.isFinite(diastolic) || !Number.isInteger(diastolic)) {
+        errors.diastolic = '舒張壓請輸入整數';
+      } else if (diastolic < 30 || diastolic > 160) {
+        errors.diastolic = '舒張壓應介於 30–160 mmHg';
+      } else {
+        parsedDiastolic = diastolic;
+      }
     }
 
-    if (!errors.systolic && !errors.diastolic && systolic <= diastolic) {
+    if (
+      parsedSystolic !== null &&
+      parsedDiastolic !== null &&
+      parsedSystolic <= parsedDiastolic
+    ) {
       errors.systolic = '收縮壓必須高於舒張壓';
     }
   }
 
   let parsedHeartRate: number | null = null;
-  if (enabled.heartRate) {
+  if (enabled.heartRate && input.heartRate.trim() !== '') {
     const heartRate = Number(input.heartRate);
-    if (input.heartRate.trim() === '' || !Number.isFinite(heartRate) || !Number.isInteger(heartRate)) {
-      errors.heartRate = '請輸入心率';
+    if (!Number.isFinite(heartRate) || !Number.isInteger(heartRate)) {
+      errors.heartRate = '心率請輸入整數';
     } else if (heartRate < 30 || heartRate > 220) {
       errors.heartRate = '心率應介於 30–220 bpm';
     } else {
@@ -331,10 +341,10 @@ export function validateEntryInput(
   }
 
   let parsedHeightCm: number | null = null;
-  if (enabled.height) {
+  if (enabled.height && input.heightCm.trim() !== '') {
     const heightCm = Number(input.heightCm);
-    if (input.heightCm.trim() === '' || !Number.isFinite(heightCm)) {
-      errors.heightCm = '請輸入身高';
+    if (!Number.isFinite(heightCm)) {
+      errors.heightCm = '身高請輸入有效數值';
     } else if (heightCm < 50 || heightCm > 250) {
       errors.heightCm = '身高應介於 50–250 cm';
     } else {
@@ -343,14 +353,37 @@ export function validateEntryInput(
   }
 
   let parsedWeightKg: number | null = null;
-  if (enabled.weight) {
+  if (enabled.weight && input.weightKg.trim() !== '') {
     const weightKg = Number(input.weightKg);
-    if (input.weightKg.trim() === '' || !Number.isFinite(weightKg)) {
-      errors.weightKg = '請輸入體重';
+    if (!Number.isFinite(weightKg)) {
+      errors.weightKg = '體重請輸入有效數值';
     } else if (weightKg < 20 || weightKg > 300) {
       errors.weightKg = '體重應介於 20–300 kg';
     } else {
       parsedWeightKg = Math.round(weightKg * 10) / 10;
+    }
+  }
+
+  const hasAnyEnteredNumericValue =
+    parsedSystolic !== null ||
+    parsedDiastolic !== null ||
+    parsedHeartRate !== null ||
+    parsedWeightKg !== null ||
+    Boolean(options?.countHeightAsEntry && parsedHeightCm !== null);
+
+  if (Object.keys(errors).length === 0 && !hasAnyEnteredNumericValue) {
+    if (enabled.bp) {
+      errors.systolic = '請輸入收縮壓';
+      errors.diastolic = '請輸入舒張壓';
+    }
+    if (enabled.heartRate) {
+      errors.heartRate = '請輸入心率';
+    }
+    if (enabled.height && options?.countHeightAsEntry) {
+      errors.heightCm = '請輸入身高';
+    }
+    if (enabled.weight) {
+      errors.weightKg = '請輸入體重';
     }
   }
 

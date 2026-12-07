@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Download, RotateCcw, Smartphone } from 'lucide-react';
-import { usePWAInstall } from '../hooks/usePWAInstall';
+import { Download, RotateCcw } from 'lucide-react';
 import {
   EnabledMetrics,
   Gender,
@@ -34,8 +33,6 @@ export function SettingsPage({
   onClearAll,
 }: SettingsPageProps) {
   const [confirmClear, setConfirmClear] = useState(false);
-  const [showMobileSteps, setShowMobileSteps] = useState(false);
-  const { isInstallable, isInstalled, install } = usePWAInstall();
 
   const handleGenderChange = (gender: Gender) => {
     onUpdateSettings({ ...settings, gender });
@@ -186,52 +183,6 @@ export function SettingsPage({
           </div>
         </form>
       </section>
-
-      {/* Android / Mobile App Installation */}
-      {!isInstalled && (
-        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">安裝為 Android / 手機應用程式</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                將脈動日誌安裝至手機主畫面，可全螢幕啟動並離線記錄數據
-              </p>
-            </div>
-            {isInstallable ? (
-              <button
-                type="button"
-                onClick={() => {
-                  void install();
-                }}
-                className="h-10 px-4 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800 inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto"
-              >
-                <Smartphone className="w-4 h-4" aria-hidden="true" />
-                <span>立即安裝 App</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowMobileSteps((prev) => !prev)}
-                className="h-10 px-4 rounded-lg border border-teal-200 bg-teal-50 text-teal-800 text-sm font-medium hover:bg-teal-100 inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto"
-              >
-                <Smartphone className="w-4 h-4" aria-hidden="true" />
-                <span>{showMobileSteps ? '收起安裝步驟' : '查看安裝步驟'}</span>
-              </button>
-            )}
-          </div>
-
-          {showMobileSteps && !isInstallable && (
-            <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600 space-y-1.5">
-              <p className="font-medium text-slate-800">Android 手機安裝方式：</p>
-              <ol className="list-decimal list-inside space-y-1">
-                <li>用手機版 Chrome 開啟本頁面網址。</li>
-                <li>點擊右上角「⋮」選單，選擇「安裝應用程式」或「加到主畫面」。</li>
-                <li>確認後即可在桌面與應用程式清單中直接像原生 App 一樣開啟。</li>
-              </ol>
-            </div>
-          )}
-        </section>
-      )}
 
       {/* Data Backup & Reset */}
       <section className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">

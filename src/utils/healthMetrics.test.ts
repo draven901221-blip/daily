@@ -103,20 +103,63 @@ test('clinical classification helpers categorize BP, HR, and BMI properly', () =
   assert.deepEqual(classifyBmi(25.2), { label: '過重', tone: 'warning' });
 });
 
-test('validateEntryInput validates arm, ranges, and systolic > diastolic', () => {
+test('validateEntryInput validates arm, ranges, partial entries, and systolic > diastolic', () => {
   const invalid = validateEntryInput({
     recordedAt: '2026-12-05T08:00',
     arm: 'left',
     systolic: '80',
     diastolic: '90',
     heartRate: '250',
-    heightCm: '',
+    heightCm: '10',
     weightKg: '68',
   });
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.systolic);
   assert.ok(invalid.errors.heartRate);
   assert.ok(invalid.errors.heightCm);
+
+  const allEmptyHome = validateEntryInput({
+    recordedAt: '2026-12-05T08:00',
+    arm: 'left',
+    systolic: '',
+    diastolic: '',
+    heartRate: '',
+    heightCm: '172',
+    weightKg: '',
+  });
+  assert.equal(allEmptyHome.valid, false);
+  assert.equal(allEmptyHome.errors.systolic, '請輸入收縮壓');
+  assert.equal(allEmptyHome.errors.diastolic, '請輸入舒張壓');
+  assert.equal(allEmptyHome.errors.heartRate, '請輸入心率');
+  assert.equal(allEmptyHome.errors.weightKg, '請輸入體重');
+
+  const weightOnly = validateEntryInput({
+    recordedAt: '2026-12-05T08:30',
+    arm: 'left',
+    systolic: '',
+    diastolic: '',
+    heartRate: '',
+    heightCm: '172',
+    weightKg: '68.5',
+  });
+  assert.equal(weightOnly.valid, true);
+  assert.equal(weightOnly.parsed?.systolic, null);
+  assert.equal(weightOnly.parsed?.diastolic, null);
+  assert.equal(weightOnly.parsed?.heartRate, null);
+  assert.equal(weightOnly.parsed?.weightKg, 68.5);
+
+  const systolicOnly = validateEntryInput({
+    recordedAt: '2026-12-05T08:30',
+    arm: 'right',
+    systolic: '122',
+    diastolic: '',
+    heartRate: '',
+    heightCm: '',
+    weightKg: '',
+  });
+  assert.equal(systolicOnly.valid, true);
+  assert.equal(systolicOnly.parsed?.systolic, 122);
+  assert.equal(systolicOnly.parsed?.diastolic, null);
 
   const valid = validateEntryInput({
     recordedAt: '2026-12-05T08:30',

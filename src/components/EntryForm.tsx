@@ -85,12 +85,22 @@ export function EntryForm({
   const formId = useId();
   const initialDraft = persistDraft && !initialRecord ? loadHomeEntryDraft() : null;
   const draftUpdatedAtRef = useRef<number | null>(initialDraft?.updatedAt ?? null);
-  const recordedAtEditedRef = useRef<boolean>(Boolean(initialDraft?.recordedAt));
+  const recordedAtEditedRef = useRef<boolean>(Boolean(initialDraft?.recordedAtManual));
+
+  const systolicRef = useRef<HTMLInputElement | null>(null);
+  const diastolicRef = useRef<HTMLInputElement | null>(null);
+  const heartRateRef = useRef<HTMLInputElement | null>(null);
+  const heightCmRef = useRef<HTMLInputElement | null>(null);
+  const weightKgRef = useRef<HTMLInputElement | null>(null);
+  const submitButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [form, setForm] = useState<HealthRecordInput>(() => {
     if (initialDraft) {
       return {
-        recordedAt: initialDraft.recordedAt || toLocalDateTimeInputValue(new Date()),
+        recordedAt:
+          initialDraft.recordedAtManual && initialDraft.recordedAt
+            ? initialDraft.recordedAt
+            : toLocalDateTimeInputValue(new Date()),
         arm: initialDraft.arm,
         systolic: initialDraft.systolic,
         diastolic: initialDraft.diastolic,
@@ -102,12 +112,17 @@ export function EntryForm({
     }
     return buildInitialState(initialRecord, defaultArm, defaultHeightCm);
   });
+  const formRef = useRef<HealthRecordInput>(form);
+  formRef.current = form;
+
   const [errors, setErrors] = useState<Partial<Record<keyof HealthRecordInput, string>>>({});
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialRecord) {
-      setForm(buildInitialState(initialRecord, defaultArm, defaultHeightCm));
+      const next = buildInitialState(initialRecord, defaultArm, defaultHeightCm);
+      formRef.current = next;
+      setForm(next);
       setErrors({});
     }
   }, [initialRecord, defaultArm, defaultHeightCm]);
@@ -121,13 +136,37 @@ export function EntryForm({
         prev.diastolic !== '' ||
         prev.heartRate !== '' ||
         prev.weightKg !== '';
-      return {
+      const next = {
         ...prev,
         arm: hasDraftContent ? prev.arm : defaultArm,
         heightCm: defaultHeightCm > 0 ? String(defaultHeightCm) : '',
       };
+      formRef.current = next;
+      return next;
     });
   }, [initialRecord, defaultArm, defaultHeightCm]);
+
+  useEffect(() => {
+    if (initialRecord) return;
+    const tickClock = () => {
+      if (recordedAtEditedRef.current) return;
+      const nowValue = toLocalDateTimeInputValue(new Date());
+      if (formRef.current.recordedAt !== nowValue) {
+        const next = { ...formRef.current, recordedAt: nowValue };
+        formRef.current = next;
+        setForm(next);
+      }
+    };
+    tickClock();
+    const timerId = window.setInterval(tickClock, 1000);
+    window.addEventListener('focus', tickClock);
+    document.addEventListener('visibilitychange', tickClock);
+    return () => {
+      window.clearInterval(timerId);
+      window.removeEventListener('focus', tickClock);
+      document.removeEventListener('visibilitychange', tickClock);
+    };
+  }, [initialRecord]);
 
   useEffect(() => {
     if (!persistDraft || initialRecord) return;
@@ -139,7 +178,9 @@ export function EntryForm({
         clearHomeEntryDraft();
         draftUpdatedAtRef.current = null;
         recordedAtEditedRef.current = false;
-        setForm(buildInitialState(null, defaultArm, defaultHeightCm));
+        const resetState = buildInitialState(null, defaultArm, defaultHeightCm);
+        formRef.current = resetState;
+        setForm(resetState);
         setErrors({});
         setSavedNotice(null);
       }
@@ -167,6 +208,7 @@ export function EntryForm({
       draftUpdatedAtRef.current = nowMs;
       saveHomeEntryDraft({
         recordedAt: nextForm.recordedAt,
+        recordedAtManual: recordedAtEditedRef.current,
         arm: nextForm.arm,
         systolic: nextForm.systolic,
         diastolic: nextForm.diastolic,
@@ -184,16 +226,30 @@ export function EntryForm({
     if (field === 'recordedAt') {
       recordedAtEditedRef.current = true;
     }
-    setForm((prev) => {
-      const next = { ...prev, [field]: value };
-      syncDraft(next);
-      return next;
-    });
-    if (errors[field]) {
+    const next = { ...formRef.current, [field]: value };
+    formRef.current = next;
+    setForm(next);
+    syncDraft(next);
+    const isNumericInputField =
+      field === 'systolic' ||
+      field === 'diastolic' ||
+      field === 'heartRate' ||
+      field === 'heightCm' ||
+      field === 'weightKg';
+    const enteredAnyValue = isNumericInputField && typeof value === 'string' && value.trim() !== '';
+
+    if (errors[field] || enteredAnyValue) {
       setErrors((prev) => {
-        const next = { ...prev };
-        delete next[field];
-        return next;
+        const updated = { ...prev };
+        delete updated[field];
+        if (enteredAnyValue) {
+          (['systolic', 'diastolic', 'heartRate', 'heightCm', 'weightKg'] as const).forEach((k) => {
+            if (updated[k]?.startsWith('請輸入')) {
+              delete updated[k];
+            }
+          });
+        }
+        return updated;
       });
     }
     if (savedNotice) setSavedNotice(null);
@@ -202,16 +258,15 @@ export function EntryForm({
   const handleSetNow = () => {
     recordedAtEditedRef.current = false;
     const nowValue = toLocalDateTimeInputValue(new Date());
-    setForm((prev) => {
-      const next = { ...prev, recordedAt: nowValue };
-      syncDraft(next);
-      return next;
-    });
+    const next = { ...formRef.current, recordedAt: nowValue };
+    formRef.current = next;
+    setForm(next);
+    syncDraft(next);
     if (errors.recordedAt) {
       setErrors((prev) => {
-        const next = { ...prev };
-        delete next.recordedAt;
-        return next;
+        const updated = { ...prev };
+        delete updated.recordedAt;
+        return updated;
       });
     }
     if (savedNotice) setSavedNotice(null);
@@ -219,32 +274,40 @@ export function EntryForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const current = formRef.current;
     const payload: HealthRecordInput = initialRecord
-      ? form
-      : { ...form, heightCm: defaultHeightCm > 0 ? String(defaultHeightCm) : '' };
-    const validation = validateEntryInput(payload, enabledMetrics);
+      ? current
+      : { ...current, heightCm: defaultHeightCm > 0 ? String(defaultHeightCm) : '' };
+    const validation = validateEntryInput(payload, enabledMetrics, {
+      countHeightAsEntry: Boolean(initialRecord),
+    });
     if (!validation.valid || !validation.parsed) {
       setErrors(validation.errors);
       return;
     }
 
-    onSubmit(validation.parsed, initialRecord?.id);
+    const submissionData = initialRecord
+      ? {
+          ...validation.parsed,
+          systolic: enabledMetrics.bp ? validation.parsed.systolic : initialRecord.systolic,
+          diastolic: enabledMetrics.bp ? validation.parsed.diastolic : initialRecord.diastolic,
+          heartRate: enabledMetrics.heartRate ? validation.parsed.heartRate : initialRecord.heartRate,
+          heightCm: enabledMetrics.height ? validation.parsed.heightCm : initialRecord.heightCm,
+          weightKg: enabledMetrics.weight ? validation.parsed.weightKg : initialRecord.weightKg,
+        }
+      : validation.parsed;
+
+    onSubmit(submissionData, initialRecord?.id);
     if (!initialRecord) {
       if (persistDraft) {
         clearHomeEntryDraft();
         draftUpdatedAtRef.current = null;
         recordedAtEditedRef.current = false;
       }
-      setForm({
-        recordedAt: toLocalDateTimeInputValue(new Date()),
-        arm: defaultArm,
-        systolic: '',
-        diastolic: '',
-        heartRate: '',
-        heightCm: defaultHeightCm > 0 ? String(defaultHeightCm) : '',
-        weightKg: '',
-        note: '',
-      });
+      const resetState = buildInitialState(null, defaultArm, defaultHeightCm);
+      formRef.current = resetState;
+      setForm(resetState);
+      setErrors({});
       setSavedNotice('已儲存身體數據紀錄');
     }
   };
@@ -256,6 +319,41 @@ export function EntryForm({
   const showEditHeight = Boolean(initialRecord && showHeight);
   const showBmi = showWeight && showHeight;
   const hasAnyEntryMetric = showBp || showHr || showWeight || showEditHeight;
+
+  const visibleNumericFields = (
+    [
+      ...(showBp ? (['systolic', 'diastolic'] as const) : []),
+      ...(showHr ? (['heartRate'] as const) : []),
+      ...(showEditHeight ? (['heightCm'] as const) : []),
+      ...(showWeight ? (['weightKg'] as const) : []),
+    ]
+  );
+  const lastNumericField = visibleNumericFields[visibleNumericFields.length - 1];
+
+  const handleFieldKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    currentField: 'systolic' | 'diastolic' | 'heartRate' | 'heightCm' | 'weightKg'
+  ) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const fieldRefs: Record<
+      'systolic' | 'diastolic' | 'heartRate' | 'heightCm' | 'weightKg',
+      React.RefObject<HTMLInputElement | null>
+    > = {
+      systolic: systolicRef,
+      diastolic: diastolicRef,
+      heartRate: heartRateRef,
+      heightCm: heightCmRef,
+      weightKg: weightKgRef,
+    };
+    const currentIdx = visibleNumericFields.indexOf(currentField);
+    if (currentIdx !== -1 && currentIdx < visibleNumericFields.length - 1) {
+      const nextKey = visibleNumericFields[currentIdx + 1];
+      fieldRefs[nextKey].current?.focus();
+    } else if (submitButtonRef.current) {
+      submitButtonRef.current.focus();
+    }
+  };
 
   const sysNum = Number(form.systolic);
   const diaNum = Number(form.diastolic);
@@ -297,12 +395,6 @@ export function EntryForm({
   const liveBmiStatus = liveBmi && liveBmi > 0 ? classifyBmi(liveBmi) : null;
 
   const secondaryCount = Number(showHr) + Number(showEditHeight) + Number(showWeight);
-  const secondaryGridClass =
-    secondaryCount === 3
-      ? 'grid-cols-3'
-      : secondaryCount === 2
-      ? 'grid-cols-2'
-      : 'grid-cols-1';
 
   const inputBaseClass =
     'w-full h-11 px-3 rounded-lg border bg-white text-slate-900 text-sm font-mono-tabular transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600';
@@ -377,14 +469,17 @@ export function EntryForm({
               收縮壓 <span className="text-xs font-normal text-slate-500">(mmHg)</span>
             </label>
             <input
+              ref={systolicRef}
               id={`${formId}-systolic`}
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
               maxLength={3}
               autoComplete="off"
+              enterKeyHint={lastNumericField === 'systolic' ? 'done' : 'next'}
               placeholder="0"
               value={form.systolic}
+              onKeyDown={(e) => handleFieldKeyDown(e, 'systolic')}
               onChange={(e) => handleChange('systolic', sanitizeIntegerInput(e.target.value))}
               aria-invalid={Boolean(errors.systolic)}
               className={`${inputBaseClass} ${errors.systolic ? 'border-rose-500' : 'border-slate-300'}`}
@@ -401,14 +496,17 @@ export function EntryForm({
               舒張壓 <span className="text-xs font-normal text-slate-500">(mmHg)</span>
             </label>
             <input
+              ref={diastolicRef}
               id={`${formId}-diastolic`}
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
               maxLength={3}
               autoComplete="off"
+              enterKeyHint={lastNumericField === 'diastolic' ? 'done' : 'next'}
               placeholder="0"
               value={form.diastolic}
+              onKeyDown={(e) => handleFieldKeyDown(e, 'diastolic')}
               onChange={(e) => handleChange('diastolic', sanitizeIntegerInput(e.target.value))}
               aria-invalid={Boolean(errors.diastolic)}
               className={`${inputBaseClass} ${errors.diastolic ? 'border-rose-500' : 'border-slate-300'}`}
@@ -423,21 +521,24 @@ export function EntryForm({
       )}
 
       {secondaryCount > 0 && (
-        <div className={`grid ${secondaryGridClass} gap-3`}>
+        <div className="grid grid-cols-2 gap-3">
           {showHr && (
             <div>
               <label htmlFor={`${formId}-heartRate`} className="block text-sm font-medium text-slate-700 mb-1.5">
                 心率 <span className="text-xs font-normal text-slate-500">(bpm)</span>
               </label>
               <input
+                ref={heartRateRef}
                 id={`${formId}-heartRate`}
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
                 maxLength={3}
                 autoComplete="off"
+                enterKeyHint={lastNumericField === 'heartRate' ? 'done' : 'next'}
                 placeholder="0"
                 value={form.heartRate}
+                onKeyDown={(e) => handleFieldKeyDown(e, 'heartRate')}
                 onChange={(e) => handleChange('heartRate', sanitizeIntegerInput(e.target.value))}
                 aria-invalid={Boolean(errors.heartRate)}
                 className={`${inputBaseClass} ${errors.heartRate ? 'border-rose-500' : 'border-slate-300'}`}
@@ -456,14 +557,17 @@ export function EntryForm({
                 身高 <span className="text-xs font-normal text-slate-500">(cm)</span>
               </label>
               <input
+                ref={heightCmRef}
                 id={`${formId}-heightCm`}
                 type="text"
                 inputMode="decimal"
                 pattern="[0-9.]*"
                 maxLength={5}
                 autoComplete="off"
+                enterKeyHint={lastNumericField === 'heightCm' ? 'done' : 'next'}
                 placeholder="0"
                 value={form.heightCm}
+                onKeyDown={(e) => handleFieldKeyDown(e, 'heightCm')}
                 onChange={(e) => handleChange('heightCm', sanitizeDecimalInput(e.target.value))}
                 aria-invalid={Boolean(errors.heightCm)}
                 className={`${inputBaseClass} ${errors.heightCm ? 'border-rose-500' : 'border-slate-300'}`}
@@ -482,14 +586,17 @@ export function EntryForm({
                 體重 <span className="text-xs font-normal text-slate-500">(kg)</span>
               </label>
               <input
+                ref={weightKgRef}
                 id={`${formId}-weightKg`}
                 type="text"
                 inputMode="decimal"
                 pattern="[0-9.]*"
                 maxLength={5}
                 autoComplete="off"
+                enterKeyHint={lastNumericField === 'weightKg' ? 'done' : 'next'}
                 placeholder="0"
                 value={form.weightKg}
+                onKeyDown={(e) => handleFieldKeyDown(e, 'weightKg')}
                 onChange={(e) => handleChange('weightKg', sanitizeDecimalInput(e.target.value))}
                 aria-invalid={Boolean(errors.weightKg)}
                 className={`${inputBaseClass} ${errors.weightKg ? 'border-rose-500' : 'border-slate-300'}`}
@@ -587,6 +694,7 @@ export function EntryForm({
         )}
         {hasAnyEntryMetric && (
           <button
+            ref={submitButtonRef}
             type="submit"
             className="h-11 px-6 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800 active:scale-[0.99] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
           >

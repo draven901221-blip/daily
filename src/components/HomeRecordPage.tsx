@@ -44,6 +44,7 @@ export function HomeRecordPage({
 }: HomeRecordPageProps) {
   const modalId = useId();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const heightInputRef = useRef<HTMLInputElement | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [ageInput, setAgeInput] = useState('');
   const [heightInput, setHeightInput] = useState('');
@@ -190,8 +191,15 @@ export function HomeRecordPage({
                   pattern="[0-9]*"
                   maxLength={3}
                   autoComplete="off"
+                  enterKeyHint={enabledMetrics.height ? 'next' : 'done'}
                   placeholder="0"
                   value={ageInput}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && enabledMetrics.height && heightInputRef.current) {
+                      e.preventDefault();
+                      heightInputRef.current.focus();
+                    }
+                  }}
                   onChange={(e) => {
                     setAgeInput(sanitizeIntegerInput(e.target.value));
                     if (errors.age) setErrors((prev) => ({ ...prev, age: undefined }));
@@ -215,12 +223,14 @@ export function HomeRecordPage({
                   身高 <span className="text-xs font-normal text-slate-500">(cm)</span>
                 </label>
                 <input
+                  ref={heightInputRef}
                   id={`${modalId}-height`}
                   type="text"
                   inputMode="decimal"
                   pattern="[0-9.]*"
                   maxLength={5}
                   autoComplete="off"
+                  enterKeyHint="done"
                   placeholder="0"
                   value={heightInput}
                   onChange={(e) => {

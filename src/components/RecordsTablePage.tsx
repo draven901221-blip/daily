@@ -244,9 +244,9 @@ export function RecordsTablePage({
                         <div className="py-2.5 flex items-center justify-between">
                           <dt className="text-slate-500">收縮壓 / 舒張壓</dt>
                           <dd className="font-mono-tabular font-semibold text-slate-900">
-                            {rec.systolic !== null && rec.diastolic !== null ? (
+                            {rec.systolic !== null || rec.diastolic !== null ? (
                               <>
-                                {rec.systolic} / {rec.diastolic}{' '}
+                                {rec.systolic ?? '--'} / {rec.diastolic ?? '--'}{' '}
                                 <span className="text-xs font-normal text-slate-500">mmHg</span>
                               </>
                             ) : (
