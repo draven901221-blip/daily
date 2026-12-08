@@ -8,10 +8,10 @@ interface StatusLabelProps {
 }
 
 const TONE_CLASSES: Record<StatusTone, string> = {
-  normal: 'text-emerald-700',
-  elevated: 'text-amber-700',
-  warning: 'text-orange-700',
-  alert: 'text-rose-700',
+  normal: 'text-emerald-700 dark:text-emerald-400',
+  elevated: 'text-amber-700 dark:text-amber-400',
+  warning: 'text-orange-700 dark:text-orange-400',
+  alert: 'text-rose-700 dark:text-rose-400',
 };
 
 export function StatusLabel({ label, tone, direction = 'none' }: StatusLabelProps) {

@@ -397,20 +397,20 @@ export function EntryForm({
   const secondaryCount = Number(showHr) + Number(showEditHeight) + Number(showWeight);
 
   const inputBaseClass =
-    'w-full h-11 px-3 rounded-lg border bg-white text-slate-900 text-sm font-mono-tabular transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600';
+    'w-full h-11 px-3 rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm font-mono-tabular transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600';
 
   return (
     <form onSubmit={handleSubmit} noValidate autoComplete="off" className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
         <div className="sm:col-span-7">
           <div className="flex items-center justify-between mb-1.5">
-            <label htmlFor={`${formId}-recordedAt`} className="block text-sm font-medium text-slate-700">
+            <label htmlFor={`${formId}-recordedAt`} className="block text-sm font-medium text-slate-700 dark:text-slate-200">
               日期與時間
             </label>
             <button
               type="button"
               onClick={handleSetNow}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded px-1 py-0.5 whitespace-nowrap shrink-0"
+              className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:text-teal-800 dark:hover:text-teal-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded px-1 py-0.5 whitespace-nowrap shrink-0"
             >
               設為現在時間
             </button>
@@ -422,7 +422,7 @@ export function EntryForm({
             hasError={Boolean(errors.recordedAt)}
           />
           {errors.recordedAt && (
-            <p role="alert" className="mt-1 text-xs text-rose-600">
+            <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
               {errors.recordedAt}
             </p>
           )}
@@ -432,7 +432,7 @@ export function EntryForm({
           <div
             role="group"
             aria-label="量測部位"
-            className="grid grid-cols-2 gap-1 p-1 h-11 bg-slate-100 rounded-lg"
+            className="grid grid-cols-2 gap-1 p-1 h-11 bg-slate-100 dark:bg-slate-800 rounded-lg"
           >
             <button
               type="button"
@@ -440,8 +440,8 @@ export function EntryForm({
               onClick={() => handleChange('arm', 'left')}
               className={`rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
                 form.arm === 'left'
-                  ? 'bg-white text-teal-800 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-teal-800 dark:text-teal-300 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               左手
@@ -452,8 +452,8 @@ export function EntryForm({
               onClick={() => handleChange('arm', 'right')}
               className={`rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
                 form.arm === 'right'
-                  ? 'bg-white text-teal-800 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white dark:bg-slate-700 text-teal-800 dark:text-teal-300 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               右手
@@ -465,8 +465,8 @@ export function EntryForm({
       {showBp && (
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor={`${formId}-systolic`} className="block text-sm font-medium text-slate-700 mb-1.5">
-              收縮壓 <span className="text-xs font-normal text-slate-500">(mmHg)</span>
+            <label htmlFor={`${formId}-systolic`} className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+              收縮壓 <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(mmHg)</span>
             </label>
             <input
               ref={systolicRef}
@@ -482,18 +482,18 @@ export function EntryForm({
               onKeyDown={(e) => handleFieldKeyDown(e, 'systolic')}
               onChange={(e) => handleChange('systolic', sanitizeIntegerInput(e.target.value))}
               aria-invalid={Boolean(errors.systolic)}
-              className={`${inputBaseClass} ${errors.systolic ? 'border-rose-500' : 'border-slate-300'}`}
+              className={`${inputBaseClass} ${errors.systolic ? 'border-rose-500' : 'border-slate-300 dark:border-slate-700'}`}
             />
             {errors.systolic && (
-              <p role="alert" className="mt-1 text-xs text-rose-600">
+              <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
                 {errors.systolic}
               </p>
             )}
           </div>
 
           <div>
-            <label htmlFor={`${formId}-diastolic`} className="block text-sm font-medium text-slate-700 mb-1.5">
-              舒張壓 <span className="text-xs font-normal text-slate-500">(mmHg)</span>
+            <label htmlFor={`${formId}-diastolic`} className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+              舒張壓 <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(mmHg)</span>
             </label>
             <input
               ref={diastolicRef}
@@ -509,10 +509,10 @@ export function EntryForm({
               onKeyDown={(e) => handleFieldKeyDown(e, 'diastolic')}
               onChange={(e) => handleChange('diastolic', sanitizeIntegerInput(e.target.value))}
               aria-invalid={Boolean(errors.diastolic)}
-              className={`${inputBaseClass} ${errors.diastolic ? 'border-rose-500' : 'border-slate-300'}`}
+              className={`${inputBaseClass} ${errors.diastolic ? 'border-rose-500' : 'border-slate-300 dark:border-slate-700'}`}
             />
             {errors.diastolic && (
-              <p role="alert" className="mt-1 text-xs text-rose-600">
+              <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
                 {errors.diastolic}
               </p>
             )}
@@ -524,8 +524,8 @@ export function EntryForm({
         <div className="grid grid-cols-2 gap-3">
           {showHr && (
             <div>
-              <label htmlFor={`${formId}-heartRate`} className="block text-sm font-medium text-slate-700 mb-1.5">
-                心率 <span className="text-xs font-normal text-slate-500">(bpm)</span>
+              <label htmlFor={`${formId}-heartRate`} className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+                心率 <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(bpm)</span>
               </label>
               <input
                 ref={heartRateRef}
@@ -541,10 +541,10 @@ export function EntryForm({
                 onKeyDown={(e) => handleFieldKeyDown(e, 'heartRate')}
                 onChange={(e) => handleChange('heartRate', sanitizeIntegerInput(e.target.value))}
                 aria-invalid={Boolean(errors.heartRate)}
-                className={`${inputBaseClass} ${errors.heartRate ? 'border-rose-500' : 'border-slate-300'}`}
+                className={`${inputBaseClass} ${errors.heartRate ? 'border-rose-500' : 'border-slate-300 dark:border-slate-700'}`}
               />
               {errors.heartRate && (
-                <p role="alert" className="mt-1 text-xs text-rose-600">
+                <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
                   {errors.heartRate}
                 </p>
               )}
@@ -553,8 +553,8 @@ export function EntryForm({
 
           {showEditHeight && (
             <div>
-              <label htmlFor={`${formId}-heightCm`} className="block text-sm font-medium text-slate-700 mb-1.5">
-                身高 <span className="text-xs font-normal text-slate-500">(cm)</span>
+              <label htmlFor={`${formId}-heightCm`} className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+                身高 <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(cm)</span>
               </label>
               <input
                 ref={heightCmRef}
@@ -570,10 +570,10 @@ export function EntryForm({
                 onKeyDown={(e) => handleFieldKeyDown(e, 'heightCm')}
                 onChange={(e) => handleChange('heightCm', sanitizeDecimalInput(e.target.value))}
                 aria-invalid={Boolean(errors.heightCm)}
-                className={`${inputBaseClass} ${errors.heightCm ? 'border-rose-500' : 'border-slate-300'}`}
+                className={`${inputBaseClass} ${errors.heightCm ? 'border-rose-500' : 'border-slate-300 dark:border-slate-700'}`}
               />
               {errors.heightCm && (
-                <p role="alert" className="mt-1 text-xs text-rose-600">
+                <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
                   {errors.heightCm}
                 </p>
               )}
@@ -582,8 +582,8 @@ export function EntryForm({
 
           {showWeight && (
             <div>
-              <label htmlFor={`${formId}-weightKg`} className="block text-sm font-medium text-slate-700 mb-1.5">
-                體重 <span className="text-xs font-normal text-slate-500">(kg)</span>
+              <label htmlFor={`${formId}-weightKg`} className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+                體重 <span className="text-xs font-normal text-slate-500 dark:text-slate-400">(kg)</span>
               </label>
               <input
                 ref={weightKgRef}
@@ -599,10 +599,10 @@ export function EntryForm({
                 onKeyDown={(e) => handleFieldKeyDown(e, 'weightKg')}
                 onChange={(e) => handleChange('weightKg', sanitizeDecimalInput(e.target.value))}
                 aria-invalid={Boolean(errors.weightKg)}
-                className={`${inputBaseClass} ${errors.weightKg ? 'border-rose-500' : 'border-slate-300'}`}
+                className={`${inputBaseClass} ${errors.weightKg ? 'border-rose-500' : 'border-slate-300 dark:border-slate-700'}`}
               />
               {errors.weightKg && (
-                <p role="alert" className="mt-1 text-xs text-rose-600">
+                <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
                   {errors.weightKg}
                 </p>
               )}
@@ -612,7 +612,7 @@ export function EntryForm({
       )}
 
       {!hasAnyEntryMetric && (
-        <div className="px-3.5 py-4 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-500 text-center">
+        <div className="px-3.5 py-4 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-500 dark:text-slate-400 text-center">
           目前未勾選收縮壓／舒張壓、心率或體重，請至「設定」勾選欲紀錄的項目。
         </div>
       )}
@@ -620,50 +620,50 @@ export function EntryForm({
       {!initialRecord && (showBp || showHr || showBmi) && (
         <div
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs sm:text-sm"
+          className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs sm:text-sm"
         >
           {showBp && (
             <div className="flex items-center gap-1 whitespace-nowrap">
-              <span className="text-xs text-slate-500">血壓</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">血壓</span>
               {liveBp ? (
                 <StatusLabel
                   label={liveBp.label === '血壓偏高' ? '偏高' : liveBp.label}
                   tone={liveBp.tone}
                 />
               ) : (
-                <span className="text-xs text-slate-400">--</span>
+                <span className="text-xs text-slate-400 dark:text-slate-500">--</span>
               )}
             </div>
           )}
 
           {showHr && (
             <div className="flex items-center gap-1 whitespace-nowrap">
-              <span className="text-xs text-slate-500">心率</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">心率</span>
               {liveHr ? (
                 <>
-                  <span className="text-xs sm:text-sm font-semibold font-mono-tabular text-slate-900">
+                  <span className="text-xs sm:text-sm font-semibold font-mono-tabular text-slate-900 dark:text-slate-100">
                     {hrNum}
                   </span>
                   <StatusLabel label={liveHr.label} tone={liveHr.tone} />
                 </>
               ) : (
-                <span className="text-xs text-slate-400">--</span>
+                <span className="text-xs text-slate-400 dark:text-slate-500">--</span>
               )}
             </div>
           )}
 
           {showBmi && (
-            <div className="flex items-center gap-1 font-mono-tabular text-slate-900 whitespace-nowrap">
-              <span className="text-xs font-sans text-slate-500">BMI</span>
+            <div className="flex items-center gap-1 font-mono-tabular text-slate-900 dark:text-slate-100 whitespace-nowrap">
+              <span className="text-xs font-sans text-slate-500 dark:text-slate-400">BMI</span>
               {liveBmi !== null && liveBmiStatus ? (
                 <>
                   <span className="text-xs sm:text-sm font-semibold">{liveBmi.toFixed(1)}</span>
-                  <span className="text-xs font-sans text-slate-500">
+                  <span className="text-xs font-sans text-slate-500 dark:text-slate-400">
                     ({liveBmiStatus.label === '健康體位' ? '健康' : liveBmiStatus.label})
                   </span>
                 </>
               ) : (
-                <span className="text-xs font-sans text-slate-400">--</span>
+                <span className="text-xs font-sans text-slate-400 dark:text-slate-500">--</span>
               )}
             </div>
           )}
@@ -671,13 +671,13 @@ export function EntryForm({
       )}
 
       {!initialRecord && showHeight && errors.heightCm && (
-        <p role="alert" className="text-xs text-rose-600">
+        <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
           請先於下方「基本數據」設定有效身高
         </p>
       )}
 
       {savedNotice && (
-        <p role="status" className="text-sm font-medium text-emerald-700">
+        <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
           {savedNotice}
         </p>
       )}
@@ -687,7 +687,7 @@ export function EntryForm({
           <button
             type="button"
             onClick={onCancel}
-            className="h-11 px-5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="h-11 px-5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
           >
             取消
           </button>
@@ -696,7 +696,7 @@ export function EntryForm({
           <button
             ref={submitButtonRef}
             type="submit"
-            className="h-11 px-6 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800 active:scale-[0.99] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+            className="h-11 px-6 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800 active:scale-[0.99] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
           >
             {submitLabel ?? (initialRecord ? '儲存變更' : '儲存數據紀錄')}
           </button>

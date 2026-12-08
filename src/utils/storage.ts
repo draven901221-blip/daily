@@ -5,6 +5,7 @@ import {
   HealthRecord,
   HomeEntryDraft,
   MeasurementArm,
+  ThemeMode,
   generateSeedRecords,
   isHomeDraftExpired,
   sortRecordsDesc,
@@ -14,8 +15,15 @@ const RECORDS_STORAGE_KEY = 'pulselog_health_records_v1';
 const INITIALIZED_STORAGE_KEY = 'pulselog_initialized_v1';
 const SETTINGS_STORAGE_KEY = 'pulselog_settings_v1';
 const HOME_DRAFT_STORAGE_KEY = 'pulselog_home_entry_draft_v1';
+const REMINDER_STORAGE_KEY = 'pulselog_reminder_v1';
+
+export interface ReminderSettings {
+  enabled: boolean;
+  time: string; // HH:mm (24h)
+}
 
 export interface AppSettings {
+  theme: ThemeMode;
   gender: Gender;
   defaultArm: MeasurementArm;
   defaultHeightCm: number;
@@ -25,6 +33,7 @@ export interface AppSettings {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
   gender: 'male',
   defaultArm: 'left',
   defaultHeightCm: 172,
@@ -104,6 +113,7 @@ export function loadAppSettings(): AppSettings {
     const parsed = JSON.parse(raw);
     const rawEnabled = parsed?.enabledMetrics;
     return {
+      theme: parsed?.theme === 'dark' ? 'dark' : 'light',
       gender: parsed?.gender === 'female' ? 'female' : 'male',
       defaultArm: parsed?.defaultArm === 'right' ? 'right' : 'left',
       defaultHeightCm:
@@ -189,5 +199,36 @@ export function clearHomeEntryDraft(): void {
     window.localStorage.removeItem(HOME_DRAFT_STORAGE_KEY);
   } catch {
     // Ignore storage errors
+  }
+}
+
+const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
+  enabled: false,
+  time: '08:00',
+};
+
+export function loadReminderSettings(): ReminderSettings {
+  try {
+    const raw = window.localStorage.getItem(REMINDER_STORAGE_KEY);
+    if (!raw) return DEFAULT_REMINDER_SETTINGS;
+    const parsed = JSON.parse(raw);
+    const validTime =
+      typeof parsed?.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(parsed.time)
+        ? parsed.time
+        : DEFAULT_REMINDER_SETTINGS.time;
+    return {
+      enabled: Boolean(parsed?.enabled),
+      time: validTime,
+    };
+  } catch {
+    return DEFAULT_REMINDER_SETTINGS;
+  }
+}
+
+export function saveReminderSettings(settings: ReminderSettings): void {
+  try {
+    window.localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
   }
 }

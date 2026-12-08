@@ -23,9 +23,9 @@ interface TrendsPageProps {
 }
 
 const PERIOD_OPTIONS: { value: TimePeriod; label: string; description: string }[] = [
-  { value: '1W', label: '一週', description: '近 7 天' },
-  { value: '1M', label: '一月', description: '近 30 天' },
-  { value: '1Y', label: '一年', description: '近 365 天' },
+  { value: '1W', label: '一週', description: '近一週' },
+  { value: '1M', label: '一月', description: '近一月' },
+  { value: '1Y', label: '一年', description: '近一年' },
 ];
 
 const GREEN_LINE_COLOR = '#16A34A';
@@ -67,10 +67,10 @@ export function TrendsPage({
       {/* Header & Period Switcher */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">健康數據趨勢圖表</h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">健康數據趨勢圖表</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             {periodMeta.description} · 共{' '}
-            <span className="font-mono-tabular font-semibold text-slate-800">{stats.count}</span> 筆量測紀錄
+            <span className="font-mono-tabular font-semibold text-slate-800 dark:text-slate-100">{stats.count}</span> 筆量測紀錄
             {period === '1Y' && periodRecords.length > 45 ? '（圖表已依月份彙整平均值）' : ''}
           </p>
         </div>
@@ -78,7 +78,7 @@ export function TrendsPage({
         <div
           role="group"
           aria-label="選擇趨勢時間區間"
-          className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start md:self-auto"
+          className="inline-flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-lg self-start md:self-auto"
         >
           {PERIOD_OPTIONS.map((opt) => {
             const active = period === opt.value;
@@ -90,8 +90,8 @@ export function TrendsPage({
                 onClick={() => setPeriod(opt.value)}
                 className={`min-h-[40px] px-5 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {opt.label}
@@ -102,9 +102,9 @@ export function TrendsPage({
       </div>
 
       {!hasAnyChartMetric ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-          <h2 className="text-base font-semibold text-slate-900">未勾選任何圖表顯示項目</h2>
-          <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">未勾選任何圖表顯示項目</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
             請至「設定」勾選收縮壓／舒張壓、心率或體重，即可檢視對應的趨勢圖表。
           </p>
           <button
@@ -116,11 +116,11 @@ export function TrendsPage({
           </button>
         </div>
       ) : stats.count === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-          <h2 className="text-base font-semibold text-slate-900">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             {periodMeta.description}內尚無身體數據紀錄
           </h2>
-          <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
             新增日常量測紀錄後，系統會自動繪製已勾選項目的趨勢圖表。
           </p>
           <button
@@ -380,7 +380,7 @@ export function TrendsPage({
                   <div
                     role="group"
                     aria-label="切換體重或 BMI 圖表"
-                    className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-lg"
+                    className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg"
                   >
                     <button
                       type="button"
@@ -388,8 +388,8 @@ export function TrendsPage({
                       onClick={() => setBodyMetricMode('weight')}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                         activeBodyMode === 'weight'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       體重
@@ -400,8 +400,8 @@ export function TrendsPage({
                       onClick={() => setBodyMetricMode('bmi')}
                       className={`h-7 px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                         activeBodyMode === 'bmi'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       BMI

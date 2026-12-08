@@ -176,27 +176,27 @@ export function TrendLineChart({
   return (
     <section
       aria-label={title}
-      className="bg-white border border-slate-200 rounded-xl p-5 h-full flex flex-col"
+      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 h-full flex flex-col"
     >
       {/* Integrated Header & Summary Metric */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+          {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
           {summaryStat && (
             <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <div className="flex items-baseline gap-1.5">
-                <span className="text-xs font-medium text-slate-500">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {summaryStat.averageLabel}
                 </span>
-                <span className="text-2xl font-bold text-slate-900 font-mono-tabular">
+                <span className="text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono-tabular">
                   {summaryStat.averageValue}
                 </span>
                 {summaryStat.unit && (
-                  <span className="text-xs text-slate-500">{summaryStat.unit}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">{summaryStat.unit}</span>
                 )}
               </div>
-              <span className="text-xs text-slate-500 font-mono-tabular">
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-tabular">
                 {summaryStat.rangeText}
               </span>
             </div>
@@ -206,7 +206,7 @@ export function TrendLineChart({
         <div className="flex flex-col items-end gap-1.5">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             {series.map((s) => (
-              <div key={s.key} className="flex items-center gap-1.5 text-slate-700 font-medium">
+              <div key={s.key} className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
                 <span
                   className="inline-block w-3 h-0.5 rounded-full"
                   style={{ backgroundColor: s.color }}
@@ -214,7 +214,7 @@ export function TrendLineChart({
                 />
                 <span>{hoveredIndex !== null ? '檢視' : '最新'}</span>
                 {activePoint && (
-                  <span className="font-mono-tabular font-semibold text-slate-900">
+                  <span className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100">
                     {activePoint[s.key] !== null
                       ? s.unit
                         ? `${Number(activePoint[s.key]).toFixed(decimals)} ${s.unit}`
@@ -229,13 +229,13 @@ export function TrendLineChart({
         </div>
       </div>
 
-      {/* Metadata Bar: Timestamp + Red Reference Guideline Legend */}
+      {/* Metadata Bar: Timestamp + Green Reference Guideline Legend */}
       {(activePoint || referenceSummary) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500 pb-3 mb-2 border-b border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400 pb-3 mb-2 border-b border-slate-100 dark:border-slate-800">
           {activePoint ? (
             <span>
               {hoveredIndex !== null ? '檢視時間：' : '最新紀錄：'}
-              <span className="font-mono-tabular text-slate-700 font-medium">
+              <span className="font-mono-tabular text-slate-700 dark:text-slate-200 font-medium">
                 {activePoint.fullDateLabel}
               </span>
             </span>
@@ -244,9 +244,9 @@ export function TrendLineChart({
           )}
 
           {(referenceSummary || referenceBand) && (
-            <span className="inline-flex items-center gap-1.5 text-green-700 font-medium">
+            <span className="inline-flex items-center gap-1.5 text-green-700 dark:text-emerald-400 font-medium">
               <span
-                className="inline-block w-3.5 border-t-2 border-dashed border-green-600"
+                className="inline-block w-3.5 border-t-2 border-dashed border-green-600 dark:border-emerald-400"
                 aria-hidden="true"
               />
               <span>{referenceSummary ?? referenceBand?.label}</span>
@@ -256,7 +256,7 @@ export function TrendLineChart({
       )}
 
       {points.length === 0 || !hasPlottableValues ? (
-        <div className="h-[200px] flex items-center justify-center text-sm text-slate-500 bg-slate-50/60 rounded-lg border border-dashed border-slate-200">
+        <div className="h-[200px] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400 bg-slate-50/60 dark:bg-slate-800/60 rounded-lg border border-dashed border-slate-200 dark:border-slate-700">
           {emptyMessage}
         </div>
       ) : (
@@ -293,7 +293,7 @@ export function TrendLineChart({
                     y1={y}
                     x2={padLeft + plotW}
                     y2={y}
-                    stroke="#E2E8F0"
+                    className="stroke-slate-200 dark:stroke-slate-700"
                     strokeWidth={1}
                     strokeDasharray="3 3"
                   />
@@ -301,7 +301,7 @@ export function TrendLineChart({
                     x={padLeft - 10}
                     y={y + 4}
                     textAnchor="end"
-                    className="fill-slate-500 text-[11px] font-mono-tabular"
+                    className="fill-slate-500 dark:fill-slate-400 text-[11px] font-mono-tabular"
                   >
                     {tick.toFixed(decimals)}
                   </text>
@@ -318,7 +318,7 @@ export function TrendLineChart({
                   x={x}
                   y={height - 8}
                   textAnchor="middle"
-                  className="fill-slate-500 text-[11px] font-mono-tabular"
+                  className="fill-slate-500 dark:fill-slate-400 text-[11px] font-mono-tabular"
                 >
                   {points[idx].label}
                 </text>
@@ -332,13 +332,13 @@ export function TrendLineChart({
                 y1={padTop}
                 x2={getX(activeIdx)}
                 y2={padTop + plotH}
-                stroke="#94A3B8"
+                className="stroke-slate-400 dark:stroke-slate-500"
                 strokeWidth={1}
                 strokeDasharray="2 2"
               />
             )}
 
-            {/* Horizontal Red Reference Guidelines */}
+            {/* Horizontal Green Reference Guidelines */}
             {referenceLines?.map((line) => {
               const y = getY(line.value);
               const isLeft = line.align === 'left';
@@ -360,10 +360,9 @@ export function TrendLineChart({
                     y={isBelow ? y + 13 : y - 5}
                     textAnchor={isLeft ? 'start' : 'end'}
                     fill={line.color}
-                    stroke="#FFFFFF"
                     strokeWidth={3}
                     paintOrder="stroke"
-                    className="text-[11px] font-semibold font-mono-tabular"
+                    className="stroke-white dark:stroke-slate-900 text-[11px] font-semibold font-mono-tabular"
                   >
                     {line.label}
                   </text>
@@ -406,7 +405,8 @@ export function TrendLineChart({
                         cx={cx}
                         cy={cy}
                         r={isFocused ? 5 : points.length > 24 ? 2.5 : 3.75}
-                        fill={isFocused ? '#FFFFFF' : s.color}
+                        fill={isFocused ? undefined : s.color}
+                        className={isFocused ? 'fill-white dark:fill-slate-900' : undefined}
                         stroke={s.color}
                         strokeWidth={isFocused ? 2.5 : 1.5}
                       />

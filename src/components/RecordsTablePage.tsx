@@ -53,21 +53,13 @@ export function RecordsTablePage({
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Header Row with Top-Right Date Search */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <p className="text-sm text-slate-500">
-            近一月，共{' '}
-            <span className="font-mono-tabular font-semibold text-slate-800">
-              {visibleRecords.length}
-            </span>{' '}
-            筆
-          </p>
-        </div>
+        <div />
 
         {/* Top-Right Controls: Calendar date search */}
         <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-          <div className="flex items-center h-11 px-3 rounded-lg border border-slate-300 bg-white transition-colors focus-within:ring-2 focus-within:ring-teal-600/20 focus-within:border-teal-600 w-56 sm:w-64">
+          <div className="flex items-center h-11 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 transition-colors focus-within:ring-2 focus-within:ring-teal-600/20 focus-within:border-teal-600 w-56 sm:w-64">
             <Search
-              className="w-4 h-4 text-slate-400 mr-2 shrink-0 pointer-events-none"
+              className="w-4 h-4 text-slate-400 dark:text-slate-500 mr-2 shrink-0 pointer-events-none"
               aria-hidden="true"
             />
             <label htmlFor="records-date-search" className="sr-only">
@@ -78,16 +70,16 @@ export function RecordsTablePage({
               type="date"
               value={dateQuery}
               onChange={(e) => setDateQuery(e.target.value)}
-              className="flex-1 min-w-0 bg-transparent text-sm font-mono-tabular text-slate-900 focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-sm font-mono-tabular text-slate-900 dark:text-slate-100 focus:outline-none"
             />
             {dateQuery && (
               <>
-                <span aria-hidden="true" className="h-5 w-px bg-slate-200 mx-2 shrink-0" />
+                <span aria-hidden="true" className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-2 shrink-0" />
                 <button
                   type="button"
                   onClick={() => setDateQuery('')}
                   aria-label="清除日期查詢"
-                  className="p-1 rounded text-slate-400 hover:text-slate-700 shrink-0"
+                  className="p-1 rounded text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -98,9 +90,9 @@ export function RecordsTablePage({
       </div>
 
       {monthlyRecords.length === 0 ? (
-        <section className="bg-white border border-slate-200 rounded-xl p-12 text-center">
-          <h2 className="text-lg font-semibold text-slate-900">近一個月尚無身體數據紀錄</h2>
-          <p className="text-sm text-slate-500 mt-1.5 max-w-md mx-auto">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-12 text-center">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">近一個月尚無身體數據紀錄</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5 max-w-md mx-auto">
             請先至首頁輸入您的日常身體數據，儲存後即可於此處瀏覽最近一個月的紀錄。
           </p>
           <button
@@ -112,17 +104,17 @@ export function RecordsTablePage({
           </button>
         </section>
       ) : visibleRecords.length === 0 ? (
-        <section className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-          <h2 className="text-base font-semibold text-slate-900">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
             找不到「{dateQuery.replace(/-/g, '/')}」的紀錄
           </h2>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             請透過上方日曆選擇其他日期，或顯示近一個月全部紀錄。
           </p>
           <button
             type="button"
             onClick={() => setDateQuery('')}
-            className="mt-4 h-10 px-4 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="mt-4 h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
           >
             顯示全部紀錄
           </button>
@@ -130,14 +122,14 @@ export function RecordsTablePage({
       ) : (
         <div className="space-y-4">
           {/* Timeline Scroll Controls */}
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>數據</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => scrollStrip('newer')}
                 aria-label="向右滑動查看較新紀錄"
-                className="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap"
+                className="h-8 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>較新</span>
@@ -146,7 +138,7 @@ export function RecordsTablePage({
                 type="button"
                 onClick={() => scrollStrip('older')}
                 aria-label="向左滑動查看較早紀錄"
-                className="h-8 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap"
+                className="h-8 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <span>較早</span>
                 <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -184,14 +176,14 @@ export function RecordsTablePage({
               return (
                 <article
                   key={rec.id}
-                  className="snap-start shrink-0 w-[calc(100%-1.5rem)] sm:w-[360px] bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col justify-between"
+                  className="snap-start shrink-0 w-[calc(100%-1.5rem)] sm:w-[360px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 flex flex-col justify-between"
                 >
                   <div>
                     {/* Card Top Metadata (Zero-pill discipline) */}
-                    <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                       <div>
-                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
-                          <span className="font-mono-tabular font-semibold text-slate-900 whitespace-nowrap">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                             {dt.date} {dt.time}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -199,7 +191,7 @@ export function RecordsTablePage({
                           {index === 0 && !dateQuery && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="text-teal-700 font-medium whitespace-nowrap">最新</span>
+                              <span className="text-teal-700 dark:text-teal-400 font-medium whitespace-nowrap">最新</span>
                             </>
                           )}
                         </div>
@@ -218,7 +210,7 @@ export function RecordsTablePage({
                           type="button"
                           onClick={() => onEditRecord(rec)}
                           aria-label={`修改 ${dt.date} ${dt.time} 的紀錄`}
-                          className="h-8 px-2.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1"
+                          className="h-8 px-2.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 inline-flex items-center gap-1"
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>修改</span>
@@ -227,27 +219,27 @@ export function RecordsTablePage({
                           type="button"
                           onClick={() => onDeleteRecord(rec.id)}
                           aria-label={`刪除 ${dt.date} ${dt.time} 的紀錄`}
-                          className="h-8 w-8 rounded-md border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 inline-flex items-center justify-center"
+                          className="h-8 w-8 rounded-md border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-800 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 inline-flex items-center justify-center"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
 
-                    <dl className="mt-4 divide-y divide-slate-100 text-sm">
+                    <dl className="mt-4 divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                       <div className="py-2.5 flex items-center justify-between">
-                        <dt className="text-slate-500">量測部位</dt>
-                        <dd className="font-medium text-slate-900">{formatArmLabel(rec.arm)}</dd>
+                        <dt className="text-slate-500 dark:text-slate-400">量測部位</dt>
+                        <dd className="font-medium text-slate-900 dark:text-slate-100">{formatArmLabel(rec.arm)}</dd>
                       </div>
 
                       {enabledMetrics.bp && (
                         <div className="py-2.5 flex items-center justify-between">
-                          <dt className="text-slate-500">收縮壓 / 舒張壓</dt>
-                          <dd className="font-mono-tabular font-semibold text-slate-900">
+                          <dt className="text-slate-500 dark:text-slate-400">收縮壓 / 舒張壓</dt>
+                          <dd className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100">
                             {rec.systolic !== null || rec.diastolic !== null ? (
                               <>
                                 {rec.systolic ?? '--'} / {rec.diastolic ?? '--'}{' '}
-                                <span className="text-xs font-normal text-slate-500">mmHg</span>
+                                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">mmHg</span>
                               </>
                             ) : (
                               '--'
@@ -258,12 +250,12 @@ export function RecordsTablePage({
 
                       {enabledMetrics.heartRate && (
                         <div className="py-2.5 flex items-center justify-between">
-                          <dt className="text-slate-500">心率</dt>
-                          <dd className="font-mono-tabular font-semibold text-slate-900">
+                          <dt className="text-slate-500 dark:text-slate-400">心率</dt>
+                          <dd className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100">
                             {rec.heartRate !== null && hr ? (
                               <>
                                 {rec.heartRate}{' '}
-                                <span className="text-xs font-normal text-slate-500">
+                                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
                                   bpm · {hr.label}
                                 </span>
                               </>
@@ -276,12 +268,12 @@ export function RecordsTablePage({
 
                       {enabledMetrics.height && (
                         <div className="py-2.5 flex items-center justify-between">
-                          <dt className="text-slate-500">身高</dt>
-                          <dd className="font-mono-tabular font-medium text-slate-900">
+                          <dt className="text-slate-500 dark:text-slate-400">身高</dt>
+                          <dd className="font-mono-tabular font-medium text-slate-900 dark:text-slate-100">
                             {rec.heightCm !== null ? (
                               <>
                                 {rec.heightCm}{' '}
-                                <span className="text-xs font-normal text-slate-500">cm</span>
+                                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">cm</span>
                               </>
                             ) : (
                               '--'
@@ -292,12 +284,12 @@ export function RecordsTablePage({
 
                       {enabledMetrics.weight && (
                         <div className="py-2.5 flex items-center justify-between">
-                          <dt className="text-slate-500">體重</dt>
-                          <dd className="font-mono-tabular font-semibold text-slate-900">
+                          <dt className="text-slate-500 dark:text-slate-400">體重</dt>
+                          <dd className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100">
                             {rec.weightKg !== null ? (
                               <>
                                 {rec.weightKg.toFixed(1)}{' '}
-                                <span className="text-xs font-normal text-slate-500">kg</span>
+                                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">kg</span>
                               </>
                             ) : (
                               '--'
@@ -308,12 +300,12 @@ export function RecordsTablePage({
 
                       {enabledMetrics.height && enabledMetrics.weight && (
                         <div className="py-2.5 flex items-center justify-between">
-                          <dt className="text-slate-500">BMI 評估</dt>
-                          <dd className="font-mono-tabular text-slate-900">
+                          <dt className="text-slate-500 dark:text-slate-400">BMI 評估</dt>
+                          <dd className="font-mono-tabular text-slate-900 dark:text-slate-100">
                             {bmiVal !== null && bmiStatus ? (
                               <>
                                 {bmiVal.toFixed(1)}{' '}
-                                <span className="text-xs text-slate-500">
+                                <span className="text-xs text-slate-500 dark:text-slate-400">
                                   ({bmiStatus.label === '健康體位' ? '健康' : bmiStatus.label})
                                 </span>
                               </>

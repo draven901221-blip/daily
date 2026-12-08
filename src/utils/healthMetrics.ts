@@ -4,6 +4,8 @@ export type MeasurementArm = 'left' | 'right';
 
 export type Gender = 'male' | 'female';
 
+export type ThemeMode = 'light' | 'dark';
+
 export interface EnabledMetrics {
   bp: boolean;
   heartRate: boolean;
