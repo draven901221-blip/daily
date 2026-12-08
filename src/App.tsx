@@ -5,14 +5,13 @@ import { HomeRecordPage } from './components/HomeRecordPage';
 import { RecordsTablePage } from './components/RecordsTablePage';
 import { SettingsPage } from './components/SettingsPage';
 import { TrendsPage } from './components/TrendsPage';
-import { HealthRecord, computeEffectiveAge, sortRecordsDesc } from './utils/healthMetrics';
+import { HealthRecord, computeEffectiveAge, mergeImportedRecords, sortRecordsDesc } from './utils/healthMetrics';
 import {
   AppSettings,
   ReminderSettings,
   loadAppSettings,
   loadReminderSettings,
   loadStoredRecords,
-  resetToSeedRecords,
   saveAppSettings,
   saveReminderSettings,
   saveStoredRecords,
@@ -130,8 +129,15 @@ export default function App() {
     setRecords([]);
   };
 
-  const handleRestoreSeed = () => {
-    setRecords(resetToSeedRecords());
+  const handleImportRecords = (imported: Omit<HealthRecord, 'id'>[]) => {
+    const result = mergeImportedRecords(records, imported);
+    if (result.addedCount > 0) {
+      setRecords(result.nextRecords);
+    }
+    return {
+      addedCount: result.addedCount,
+      duplicateCount: result.duplicateCount,
+    };
   };
 
   const defaultHeight = settings.defaultHeightCm;
@@ -299,7 +305,7 @@ export default function App() {
             settings={settings}
             records={records}
             onUpdateSettings={setSettings}
-            onRestoreSeed={handleRestoreSeed}
+            onImportRecords={handleImportRecords}
             onClearAll={handleClearAll}
           />
         )}

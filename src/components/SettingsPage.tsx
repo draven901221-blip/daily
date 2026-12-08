@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Download, Moon, RotateCcw, Sun } from 'lucide-react';
+import { ChangeEvent, useRef, useState } from 'react';
+import { Download, Moon, Sun, Upload } from 'lucide-react';
 import {
   EnabledMetrics,
   Gender,
   HealthRecord,
   MeasurementArm,
   ThemeMode,
+  parseRecordsFromCsv,
   recordsToCsv,
 } from '../utils/healthMetrics';
 import { AppSettings } from '../utils/storage';
@@ -14,7 +15,9 @@ interface SettingsPageProps {
   settings: AppSettings;
   records: HealthRecord[];
   onUpdateSettings: (next: AppSettings) => void;
-  onRestoreSeed: () => void;
+  onImportRecords: (
+    imported: Omit<HealthRecord, 'id'>[]
+  ) => { addedCount: number; duplicateCount: number };
   onClearAll: () => void;
 }
 
@@ -30,10 +33,15 @@ export function SettingsPage({
   settings,
   records,
   onUpdateSettings,
-  onRestoreSeed,
+  onImportRecords,
   onClearAll,
 }: SettingsPageProps) {
   const [confirmClear, setConfirmClear] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<{
+    tone: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleThemeChange = (theme: ThemeMode) => {
     onUpdateSettings({ ...settings, theme });
@@ -68,6 +76,46 @@ export function SettingsPage({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportCsvFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const { records: parsed, skippedRows } = parseRecordsFromCsv(text);
+
+      if (parsed.length === 0) {
+        setImportFeedback({
+          tone: 'error',
+          message: '找不到可匯入的有效紀錄，請確認為本系統匯出或格式正確的 CSV 檔案。',
+        });
+        return;
+      }
+
+      const { addedCount, duplicateCount } = onImportRecords(parsed);
+      if (addedCount === 0) {
+        setImportFeedback({
+          tone: 'success',
+          message: `未新增紀錄（檔案中 ${duplicateCount} 筆資料已存在${skippedRows > 0 ? `，略過 ${skippedRows} 筆無效資料` : ''}）。`,
+        });
+      } else {
+        const extras: string[] = [];
+        if (duplicateCount > 0) extras.push(`略過 ${duplicateCount} 筆重複`);
+        if (skippedRows > 0) extras.push(`略過 ${skippedRows} 筆無效`);
+        setImportFeedback({
+          tone: 'success',
+          message: `已成功匯入 ${addedCount} 筆記錄資料${extras.length > 0 ? `（${extras.join('、')}）` : ''}。`,
+        });
+      }
+    } catch {
+      setImportFeedback({
+        tone: 'error',
+        message: '讀取檔案失敗，請重試。',
+      });
+    }
   };
 
   return (
@@ -251,16 +299,38 @@ export function SettingsPage({
 
         <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">還原範例測試數據</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">載入過去一年共 35 筆示範數據，方便檢視一週、一月、一年曲線</p>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">匯入記錄資料</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              選取 CSV 檔案將歷史數據匯入並合併至現有紀錄（自動略過重複資料）
+            </p>
+            {importFeedback && (
+              <p
+                role="status"
+                className={`text-xs mt-1.5 font-medium ${
+                  importFeedback.tone === 'error'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-teal-700 dark:text-teal-400'
+                }`}
+              >
+                {importFeedback.message}
+              </p>
+            )}
           </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            onChange={handleImportCsvFile}
+            className="hidden"
+            aria-label="選擇要匯入的 CSV 檔案"
+          />
           <button
             type="button"
-            onClick={onRestoreSeed}
+            onClick={() => fileInputRef.current?.click()}
             className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto"
           >
-            <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            <span>載入範例數據</span>
+            <Upload className="w-4 h-4" aria-hidden="true" />
+            <span>匯入 CSV</span>
           </button>
         </div>
 

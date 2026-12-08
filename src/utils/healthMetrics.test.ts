@@ -18,6 +18,8 @@ import {
   getBmiReferenceRange,
   getWeightReferenceRange,
   isHomeDraftExpired,
+  mergeImportedRecords,
+  parseRecordsFromCsv,
   recordsToCsv,
   validateEntryInput,
 } from './healthMetrics';
@@ -249,4 +251,97 @@ test('recordsToCsv exports BOM-prefixed UTF-8 CSV including measurement arm', ()
   assert.ok(csv.startsWith('\uFEFF日期時間,量測手臂,收縮壓(mmHg),舒張壓(mmHg)'));
   assert.ok(csv.includes('左手'));
   assert.equal(csv.trim().split('\n').length, 3);
+});
+
+test('parseRecordsFromCsv round-trips exported CSV, handles quoted notes and partial rows, and skips invalid rows', () => {
+  const exported = recordsToCsv([
+    {
+      id: 'r1',
+      recordedAt: '2026-12-05T08:30',
+      arm: 'right',
+      systolic: 124,
+      diastolic: 78,
+      heartRate: 71,
+      heightCm: 172,
+      weightKg: 68.4,
+      note: '晨間, "靜息"測量',
+    },
+    {
+      id: 'r2',
+      recordedAt: '2026-12-04T21:15',
+      arm: 'left',
+      systolic: null,
+      diastolic: null,
+      heartRate: null,
+      heightCm: null,
+      weightKg: 68.1,
+    },
+  ]);
+
+  const parsed = parseRecordsFromCsv(exported);
+  assert.equal(parsed.skippedRows, 0);
+  assert.equal(parsed.records.length, 2);
+  assert.equal(parsed.records[0].recordedAt, '2026-12-05T08:30');
+  assert.equal(parsed.records[0].arm, 'right');
+  assert.equal(parsed.records[0].systolic, 124);
+  assert.equal(parsed.records[0].note, '晨間, "靜息"測量');
+  assert.equal(parsed.records[1].weightKg, 68.1);
+  assert.equal(parsed.records[1].systolic, null);
+
+  const mixed = [
+    '日期時間,量測手臂,收縮壓(mmHg),舒張壓(mmHg),心率(bpm),身高(cm),體重(kg),BMI,備註',
+    'invalid-date,左手,120,80,70,170,65,22.5,',
+    '2026/12/03 07:00,左手,80,95,70,170,65,,收縮壓低於舒張壓',
+    '2026-12-02 09:05,左手,118,76,,,,',
+  ].join('\n');
+  const mixedRes = parseRecordsFromCsv(mixed);
+  assert.equal(mixedRes.skippedRows, 2);
+  assert.equal(mixedRes.records.length, 1);
+  assert.equal(mixedRes.records[0].recordedAt, '2026-12-02T09:05');
+});
+
+test('mergeImportedRecords deduplicates identical records and sorts descending', () => {
+  const existing = [
+    {
+      id: 'e1',
+      recordedAt: '2026-12-05T08:30',
+      arm: 'left' as const,
+      systolic: 120,
+      diastolic: 78,
+      heartRate: 70,
+      heightCm: 172,
+      weightKg: 68.5,
+    },
+  ];
+
+  const merged = mergeImportedRecords(
+    existing,
+    [
+      {
+        recordedAt: '2026-12-05T08:30',
+        arm: 'left',
+        systolic: 120,
+        diastolic: 78,
+        heartRate: 70,
+        heightCm: 172,
+        weightKg: 68.5,
+      },
+      {
+        recordedAt: '2026-12-06T08:00',
+        arm: 'right',
+        systolic: 118,
+        diastolic: 74,
+        heartRate: 68,
+        heightCm: 172,
+        weightKg: 68.2,
+      },
+    ],
+    (i) => `imp-${i}`
+  );
+
+  assert.equal(merged.addedCount, 1);
+  assert.equal(merged.duplicateCount, 1);
+  assert.equal(merged.nextRecords.length, 2);
+  assert.equal(merged.nextRecords[0].id, 'imp-1');
+  assert.equal(merged.nextRecords[1].id, 'e1');
 });

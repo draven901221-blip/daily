@@ -718,6 +718,249 @@ export function recordsToCsv(records: HealthRecord[]): string {
   return '\uFEFF' + [header.join(','), ...rows].join('\n');
 }
 
+export interface CsvImportResult {
+  records: Omit<HealthRecord, 'id'>[];
+  skippedRows: number;
+}
+
+function parseCsvRows(csvText: string): string[][] {
+  const normalized = csvText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (normalized[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell);
+      if (row.some((c) => c.trim() !== '')) {
+        rows.push(row);
+      }
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+
+  row.push(cell);
+  if (row.some((c) => c.trim() !== '')) {
+    rows.push(row);
+  }
+  return rows;
+}
+
+function parseCsvDateTime(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const match = trimmed.match(
+    /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/
+  );
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = match[4] !== undefined ? Number(match[4]) : 0;
+    const minute = match[5] !== undefined ? Number(match[5]) : 0;
+    const second = match[6] !== undefined ? Number(match[6]) : 0;
+
+    const dt = new Date(year, month - 1, day, hour, minute, second);
+    if (
+      dt.getFullYear() === year &&
+      dt.getMonth() === month - 1 &&
+      dt.getDate() === day &&
+      dt.getHours() === hour &&
+      dt.getMinutes() === minute
+    ) {
+      return toLocalDateTimeInputValue(dt);
+    }
+    return null;
+  }
+
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return toLocalDateTimeInputValue(parsed);
+}
+
+function parseOptionalMetric(
+  raw: string | undefined,
+  options: { integer: boolean; min: number; max: number }
+): { ok: boolean; value: number | null } {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed || trimmed === '--' || trimmed === '-') {
+    return { ok: true, value: null };
+  }
+  const num = Number(trimmed);
+  if (!Number.isFinite(num)) {
+    return { ok: false, value: null };
+  }
+  if (options.integer && !Number.isInteger(num)) {
+    return { ok: false, value: null };
+  }
+  if (num < options.min || num > options.max) {
+    return { ok: false, value: null };
+  }
+  return {
+    ok: true,
+    value: options.integer ? num : Math.round(num * 10) / 10,
+  };
+}
+
+export function parseRecordsFromCsv(csvText: string): CsvImportResult {
+  const rows = parseCsvRows(csvText);
+  if (rows.length === 0) {
+    return { records: [], skippedRows: 0 };
+  }
+
+  const firstRowNormalized = rows[0].map((c) => c.trim().toLowerCase());
+  const hasHeader = firstRowNormalized.some(
+    (c) =>
+      c.includes('日期') ||
+      c.includes('時間') ||
+      c.includes('date') ||
+      c.includes('recorded') ||
+      c.includes('收縮壓') ||
+      c.includes('systolic')
+  );
+
+  const findCol = (keywords: string[], fallbackIdx: number): number => {
+    if (!hasHeader) return fallbackIdx;
+    const idx = firstRowNormalized.findIndex((col) => keywords.some((kw) => col.includes(kw)));
+    return idx;
+  };
+
+  const colMap = {
+    recordedAt: findCol(['日期', '時間', 'date', 'recorded'], 0),
+    arm: findCol(['手臂', '部位', 'arm'], 1),
+    systolic: findCol(['收縮壓', 'systolic'], 2),
+    diastolic: findCol(['舒張壓', 'diastolic'], 3),
+    heartRate: findCol(['心率', '脈搏', 'heart'], 4),
+    heightCm: findCol(['身高', 'height'], 5),
+    weightKg: findCol(['體重', 'weight'], 6),
+    note: findCol(['備註', 'note'], 8),
+  };
+
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+  const records: Omit<HealthRecord, 'id'>[] = [];
+  let skippedRows = 0;
+
+  for (const row of dataRows) {
+    const getCell = (idx: number) => (idx >= 0 && idx < row.length ? row[idx] : '');
+
+    const recordedAt = parseCsvDateTime(getCell(colMap.recordedAt));
+    if (!recordedAt) {
+      skippedRows++;
+      continue;
+    }
+
+    const armRaw = getCell(colMap.arm).trim().toLowerCase();
+    const arm: MeasurementArm =
+      armRaw === '右手' || armRaw === 'right' || armRaw === 'r' ? 'right' : 'left';
+
+    const sys = parseOptionalMetric(getCell(colMap.systolic), { integer: true, min: 60, max: 260 });
+    const dia = parseOptionalMetric(getCell(colMap.diastolic), { integer: true, min: 30, max: 160 });
+    const hr = parseOptionalMetric(getCell(colMap.heartRate), { integer: true, min: 30, max: 220 });
+    const height = parseOptionalMetric(getCell(colMap.heightCm), { integer: false, min: 50, max: 250 });
+    const weight = parseOptionalMetric(getCell(colMap.weightKg), { integer: false, min: 20, max: 300 });
+
+    if (!sys.ok || !dia.ok || !hr.ok || !height.ok || !weight.ok) {
+      skippedRows++;
+      continue;
+    }
+
+    if (sys.value !== null && dia.value !== null && sys.value <= dia.value) {
+      skippedRows++;
+      continue;
+    }
+
+    const hasAnyValue =
+      sys.value !== null ||
+      dia.value !== null ||
+      hr.value !== null ||
+      height.value !== null ||
+      weight.value !== null;
+
+    if (!hasAnyValue) {
+      skippedRows++;
+      continue;
+    }
+
+    const rawNote = getCell(colMap.note).trim();
+    records.push({
+      recordedAt,
+      arm,
+      systolic: sys.value,
+      diastolic: dia.value,
+      heartRate: hr.value,
+      heightCm: height.value,
+      weightKg: weight.value,
+      note: rawNote ? rawNote.slice(0, 120) : undefined,
+    });
+  }
+
+  return { records, skippedRows };
+}
+
+function getRecordFingerprint(r: Omit<HealthRecord, 'id'>): string {
+  return [
+    r.recordedAt,
+    r.arm,
+    r.systolic ?? '',
+    r.diastolic ?? '',
+    r.heartRate ?? '',
+    r.heightCm ?? '',
+    r.weightKg ?? '',
+  ].join('|');
+}
+
+export function mergeImportedRecords(
+  existing: HealthRecord[],
+  imported: Omit<HealthRecord, 'id'>[],
+  createId: (index: number) => string = (idx) =>
+    `imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`
+): { nextRecords: HealthRecord[]; addedCount: number; duplicateCount: number } {
+  const seen = new Set(existing.map((r) => getRecordFingerprint(r)));
+  const additions: HealthRecord[] = [];
+  let duplicateCount = 0;
+
+  imported.forEach((item, idx) => {
+    const fp = getRecordFingerprint(item);
+    if (seen.has(fp)) {
+      duplicateCount++;
+      return;
+    }
+    seen.add(fp);
+    additions.push({
+      ...item,
+      id: createId(idx),
+    });
+  });
+
+  return {
+    nextRecords: sortRecordsDesc([...additions, ...existing]),
+    addedCount: additions.length,
+    duplicateCount,
+  };
+}
+
 export function generateSeedRecords(referenceDate: Date = new Date()): HealthRecord[] {
   const records: HealthRecord[] = [];
   const heightCm = 172;
