@@ -490,6 +490,293 @@ export function filterRecordsByPeriod(
   );
 }
 
+export type PeriodSelection =
+  | { kind: 'latest' }
+  | { kind: 'rolling_week'; offsetWeeks: number }
+  | { kind: 'week_date'; dateStr: string }
+  | { kind: 'month'; year: number; month: number }
+  | { kind: 'year'; year: number };
+
+export interface ResolvedPeriodRange {
+  startMs: number;
+  endMs: number;
+  isLatest: boolean;
+  displayLabel: string;
+  rangeSublabel: string;
+  chartTitlePrefix: string;
+  averageLabel: string;
+  canStepNewer: boolean;
+}
+
+function formatShortMD(date: Date): string {
+  return `${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function formatFullYMD(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}/${m}/${d}`;
+}
+
+function toISODateStr(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseLocalDateStr(dateStr: string): Date | null {
+  const match = dateStr.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const d = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
+    return null;
+  }
+  return d;
+}
+
+function getWeekMonday(date: Date): Date {
+  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+  const diff = (monday.getDay() + 6) % 7;
+  monday.setDate(monday.getDate() - diff);
+  return monday;
+}
+
+export function filterRecordsByRange(
+  records: HealthRecord[],
+  startMs: number,
+  endMs: number
+): HealthRecord[] {
+  return sortRecordsAsc(
+    records.filter((r) => {
+      const t = new Date(r.recordedAt).getTime();
+      return Number.isFinite(t) && t >= startMs && t <= endMs;
+    })
+  );
+}
+
+export function resolvePeriodRange(
+  period: TimePeriod,
+  selection: PeriodSelection,
+  referenceDate: Date = new Date()
+): ResolvedPeriodRange {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  if (period === '1W') {
+    if (selection.kind === 'rolling_week' && selection.offsetWeeks >= 1) {
+      const endMs = referenceDate.getTime() - selection.offsetWeeks * 7 * DAY_MS;
+      const startMs = endMs - 7 * DAY_MS;
+      const startDate = new Date(startMs);
+      const endDate = new Date(endMs);
+      return {
+        startMs,
+        endMs,
+        isLatest: false,
+        displayLabel: `前 ${selection.offsetWeeks} 週`,
+        rangeSublabel: `${formatFullYMD(startDate)} – ${formatFullYMD(endDate)}`,
+        chartTitlePrefix: '該週',
+        averageLabel: '該週平均',
+        canStepNewer: true,
+      };
+    }
+
+    if (selection.kind === 'week_date') {
+      const target = parseLocalDateStr(selection.dateStr);
+      if (target) {
+        const monday = getWeekMonday(target);
+        const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6, 23, 59, 59, 999);
+        const currentMonday = getWeekMonday(referenceDate);
+        return {
+          startMs: monday.getTime(),
+          endMs: sunday.getTime(),
+          isLatest: false,
+          displayLabel: `${formatFullYMD(monday)} – ${formatFullYMD(sunday)}`,
+          rangeSublabel: '',
+          chartTitlePrefix: '該週',
+          averageLabel: '該週平均',
+          canStepNewer: monday.getTime() <= currentMonday.getTime(),
+        };
+      }
+    }
+
+    const endMs = referenceDate.getTime();
+    const startMs = endMs - 7 * DAY_MS;
+    return {
+      startMs,
+      endMs,
+      isLatest: true,
+      displayLabel: '近一週',
+      rangeSublabel: `${formatShortMD(new Date(startMs))} – ${formatShortMD(new Date(endMs))}`,
+      chartTitlePrefix: '一週',
+      averageLabel: '一週平均',
+      canStepNewer: false,
+    };
+  }
+
+  if (period === '1M') {
+    if (selection.kind === 'month') {
+      const start = new Date(selection.year, selection.month - 1, 1, 0, 0, 0, 0);
+      const end = new Date(selection.year, selection.month, 0, 23, 59, 59, 999);
+      return {
+        startMs: start.getTime(),
+        endMs: end.getTime(),
+        isLatest: false,
+        displayLabel: `${selection.year}年${selection.month}月`,
+        rangeSublabel: `${formatShortMD(start)} – ${formatShortMD(end)}`,
+        chartTitlePrefix: `${selection.year}年${selection.month}月`,
+        averageLabel: '該月平均',
+        canStepNewer: true,
+      };
+    }
+
+    const endMs = referenceDate.getTime();
+    const startMs = endMs - 30 * DAY_MS;
+    return {
+      startMs,
+      endMs,
+      isLatest: true,
+      displayLabel: '近一月',
+      rangeSublabel: `${formatShortMD(new Date(startMs))} – ${formatShortMD(new Date(endMs))}`,
+      chartTitlePrefix: '一月',
+      averageLabel: '一月平均',
+      canStepNewer: false,
+    };
+  }
+
+  // period === '1Y'
+  if (selection.kind === 'year') {
+    const start = new Date(selection.year, 0, 1, 0, 0, 0, 0);
+    const end = new Date(selection.year, 11, 31, 23, 59, 59, 999);
+    return {
+      startMs: start.getTime(),
+      endMs: end.getTime(),
+      isLatest: false,
+      displayLabel: `${selection.year}年`,
+      rangeSublabel: `${formatFullYMD(start)} – ${formatFullYMD(end)}`,
+      chartTitlePrefix: `${selection.year}年`,
+      averageLabel: '該年平均',
+      canStepNewer: true,
+    };
+  }
+
+  const endMs = referenceDate.getTime();
+  const startMs = endMs - 365 * DAY_MS;
+  return {
+    startMs,
+    endMs,
+    isLatest: true,
+    displayLabel: '近一年',
+    rangeSublabel: `${formatFullYMD(new Date(startMs))} – ${formatFullYMD(new Date(endMs))}`,
+    chartTitlePrefix: '一年',
+    averageLabel: '一年平均',
+    canStepNewer: false,
+  };
+}
+
+export function stepPeriodSelection(
+  period: TimePeriod,
+  current: PeriodSelection,
+  direction: 'older' | 'newer',
+  referenceDate: Date = new Date()
+): PeriodSelection {
+  if (period === '1W') {
+    if (current.kind === 'latest') {
+      return direction === 'older' ? { kind: 'rolling_week', offsetWeeks: 1 } : { kind: 'latest' };
+    }
+    if (current.kind === 'rolling_week') {
+      if (direction === 'older') {
+        return { kind: 'rolling_week', offsetWeeks: current.offsetWeeks + 1 };
+      }
+      return current.offsetWeeks <= 1
+        ? { kind: 'latest' }
+        : { kind: 'rolling_week', offsetWeeks: current.offsetWeeks - 1 };
+    }
+    if (current.kind === 'week_date') {
+      const parsed = parseLocalDateStr(current.dateStr);
+      if (!parsed) return { kind: 'latest' };
+      const shifted = new Date(
+        parsed.getFullYear(),
+        parsed.getMonth(),
+        parsed.getDate() + (direction === 'older' ? -7 : 7),
+        12,
+        0,
+        0,
+        0
+      );
+      if (direction === 'newer') {
+        const shiftedMonday = getWeekMonday(shifted);
+        const currentMonday = getWeekMonday(referenceDate);
+        if (shiftedMonday.getTime() >= currentMonday.getTime()) {
+          return { kind: 'latest' };
+        }
+      }
+      return { kind: 'week_date', dateStr: toISODateStr(shifted) };
+    }
+    return { kind: 'latest' };
+  }
+
+  if (period === '1M') {
+    const refYear = referenceDate.getFullYear();
+    const refMonth = referenceDate.getMonth() + 1;
+
+    if (current.kind === 'latest') {
+      if (direction === 'newer') return { kind: 'latest' };
+      const prev = new Date(refYear, refMonth - 2, 1);
+      return { kind: 'month', year: prev.getFullYear(), month: prev.getMonth() + 1 };
+    }
+
+    if (current.kind === 'month') {
+      const delta = direction === 'older' ? -1 : 1;
+      const target = new Date(current.year, current.month - 1 + delta, 1);
+      const y = target.getFullYear();
+      const m = target.getMonth() + 1;
+      if (direction === 'newer' && (y > refYear || (y === refYear && m >= refMonth))) {
+        return { kind: 'latest' };
+      }
+      return { kind: 'month', year: y, month: m };
+    }
+    return { kind: 'latest' };
+  }
+
+  // period === '1Y'
+  const refYear = referenceDate.getFullYear();
+  if (current.kind === 'latest') {
+    return direction === 'older' ? { kind: 'year', year: refYear - 1 } : { kind: 'latest' };
+  }
+  if (current.kind === 'year') {
+    const nextYear = current.year + (direction === 'older' ? -1 : 1);
+    if (direction === 'newer' && nextYear >= refYear) {
+      return { kind: 'latest' };
+    }
+    return { kind: 'year', year: nextYear };
+  }
+  return { kind: 'latest' };
+}
+
+export function getSelectableYears(
+  records: HealthRecord[],
+  referenceDate: Date = new Date()
+): number[] {
+  const currentYear = referenceDate.getFullYear();
+  let minYear = currentYear - 5;
+  for (const r of records) {
+    const d = new Date(r.recordedAt);
+    if (!Number.isNaN(d.getTime())) {
+      const y = d.getFullYear();
+      if (y < minYear) minYear = y;
+    }
+  }
+  const years: number[] = [];
+  for (let y = currentYear; y >= minYear; y--) {
+    years.push(y);
+  }
+  return years;
+}
+
 export function filterRecordsLastMonth(
   records: HealthRecord[],
   referenceDate: Date = new Date()

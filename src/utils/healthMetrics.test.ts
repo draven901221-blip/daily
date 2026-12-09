@@ -11,16 +11,20 @@ import {
   computePeriodStats,
   filterRecordsByDateQuery,
   filterRecordsByPeriod,
+  filterRecordsByRange,
   filterRecordsLastMonth,
   generateSeedRecords,
   getAgeBpReferenceRange,
   getAgeHrReferenceRange,
   getBmiReferenceRange,
+  getSelectableYears,
   getWeightReferenceRange,
   isHomeDraftExpired,
   mergeImportedRecords,
   parseRecordsFromCsv,
   recordsToCsv,
+  resolvePeriodRange,
+  stepPeriodSelection,
   validateEntryInput,
 } from './healthMetrics';
 
@@ -344,4 +348,50 @@ test('mergeImportedRecords deduplicates identical records and sorts descending',
   assert.equal(merged.nextRecords.length, 2);
   assert.equal(merged.nextRecords[0].id, 'imp-1');
   assert.equal(merged.nextRecords[1].id, 'e1');
+});
+
+test('resolvePeriodRange, stepPeriodSelection, and filterRecordsByRange support browsing previous weeks, months, and years', () => {
+  const ref = new Date('2026-12-08T12:00:00');
+  const seed = generateSeedRecords(ref);
+
+  // 1W stepping backward & searching a specific past date
+  const prevWeekSel = stepPeriodSelection('1W', { kind: 'latest' }, 'older', ref);
+  assert.deepEqual(prevWeekSel, { kind: 'rolling_week', offsetWeeks: 1 });
+  const prevWeekRange = resolvePeriodRange('1W', prevWeekSel, ref);
+  const prevWeekRecs = filterRecordsByRange(seed, prevWeekRange.startMs, prevWeekRange.endMs);
+  assert.ok(prevWeekRecs.length >= 1);
+  assert.equal(prevWeekRange.isLatest, false);
+
+  const searchedWeekRange = resolvePeriodRange('1W', { kind: 'week_date', dateStr: '2026-11-18' }, ref);
+  assert.equal(searchedWeekRange.displayLabel, '2026/11/16 – 2026/11/22');
+  const searchedWeekRecs = filterRecordsByRange(seed, searchedWeekRange.startMs, searchedWeekRange.endMs);
+  assert.ok(searchedWeekRecs.length >= 1);
+
+  // Stepping forward from offsetWeeks: 1 returns to latest
+  assert.deepEqual(stepPeriodSelection('1W', prevWeekSel, 'newer', ref), { kind: 'latest' });
+
+  // 1M stepping backward goes to previous calendar month (Nov 2026), then Oct 2026
+  const prevMonthSel = stepPeriodSelection('1M', { kind: 'latest' }, 'older', ref);
+  assert.deepEqual(prevMonthSel, { kind: 'month', year: 2026, month: 11 });
+  const novRange = resolvePeriodRange('1M', prevMonthSel, ref);
+  assert.equal(novRange.displayLabel, '2026年11月');
+  const novRecs = filterRecordsByRange(seed, novRange.startMs, novRange.endMs);
+  assert.ok(novRecs.every((r) => r.recordedAt.startsWith('2026-11')));
+
+  const octSel = stepPeriodSelection('1M', prevMonthSel, 'older', ref);
+  assert.deepEqual(octSel, { kind: 'month', year: 2026, month: 10 });
+  assert.deepEqual(stepPeriodSelection('1M', prevMonthSel, 'newer', ref), { kind: 'latest' });
+
+  // 1Y stepping backward goes to 2025, and getSelectableYears includes record years
+  const prevYearSel = stepPeriodSelection('1Y', { kind: 'latest' }, 'older', ref);
+  assert.deepEqual(prevYearSel, { kind: 'year', year: 2025 });
+  const year2025Range = resolvePeriodRange('1Y', prevYearSel, ref);
+  assert.equal(year2025Range.displayLabel, '2025年');
+  const year2025Recs = filterRecordsByRange(seed, year2025Range.startMs, year2025Range.endMs);
+  assert.equal(year2025Recs.length, 1);
+  assert.ok(year2025Recs[0].recordedAt.startsWith('2025-'));
+  assert.deepEqual(stepPeriodSelection('1Y', prevYearSel, 'newer', ref), { kind: 'latest' });
+
+  const years = getSelectableYears(seed, ref);
+  assert.ok(years.includes(2026) && years.includes(2025));
 });

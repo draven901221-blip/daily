@@ -8,11 +8,13 @@ import {
   ThemeMode,
   generateSeedRecords,
   isHomeDraftExpired,
+  mergeImportedRecords,
   sortRecordsDesc,
 } from './healthMetrics';
 
 const RECORDS_STORAGE_KEY = 'pulselog_health_records_v1';
 const INITIALIZED_STORAGE_KEY = 'pulselog_initialized_v1';
+const SAMPLE_GRANT_KEY = 'pulselog_sample_seeded_v2';
 const SETTINGS_STORAGE_KEY = 'pulselog_settings_v1';
 const HOME_DRAFT_STORAGE_KEY = 'pulselog_home_entry_draft_v1';
 const REMINDER_STORAGE_KEY = 'pulselog_reminder_v1';
@@ -55,37 +57,51 @@ export function loadStoredRecords(): HealthRecord[] {
       const seed = generateSeedRecords(new Date());
       saveStoredRecords(seed);
       window.localStorage.setItem(INITIALIZED_STORAGE_KEY, '1');
+      window.localStorage.setItem(SAMPLE_GRANT_KEY, '1');
       return seed;
     }
 
-    if (!raw) {
-      return [];
+    let validRecords: HealthRecord[] = [];
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        validRecords = sortRecordsDesc(
+          parsed
+            .filter(
+              (item): item is Omit<HealthRecord, 'arm'> & { arm?: MeasurementArm } =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof item.id === 'string' &&
+                typeof item.recordedAt === 'string' &&
+                isNumberOrNull(item.systolic) &&
+                isNumberOrNull(item.diastolic) &&
+                isNumberOrNull(item.heartRate) &&
+                isNumberOrNull(item.heightCm) &&
+                isNumberOrNull(item.weightKg)
+            )
+            .map((item) => ({
+              ...item,
+              arm: item.arm === 'right' ? 'right' : 'left',
+            }))
+        );
+      }
     }
 
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
+    if (!window.localStorage.getItem(SAMPLE_GRANT_KEY)) {
+      window.localStorage.setItem(SAMPLE_GRANT_KEY, '1');
+      if (validRecords.length < 5) {
+        const seed = generateSeedRecords(new Date());
+        const { nextRecords } = mergeImportedRecords(
+          validRecords,
+          seed,
+          (idx) => seed[idx]?.id ?? `seed-grant-${idx}`
+        );
+        saveStoredRecords(nextRecords);
+        return nextRecords;
+      }
     }
 
-    return sortRecordsDesc(
-      parsed
-        .filter(
-          (item): item is Omit<HealthRecord, 'arm'> & { arm?: MeasurementArm } =>
-            typeof item === 'object' &&
-            item !== null &&
-            typeof item.id === 'string' &&
-            typeof item.recordedAt === 'string' &&
-            isNumberOrNull(item.systolic) &&
-            isNumberOrNull(item.diastolic) &&
-            isNumberOrNull(item.heartRate) &&
-            isNumberOrNull(item.heightCm) &&
-            isNumberOrNull(item.weightKg)
-        )
-        .map((item) => ({
-          ...item,
-          arm: item.arm === 'right' ? 'right' : 'left',
-        }))
-    );
+    return validRecords;
   } catch {
     return generateSeedRecords(new Date());
   }
