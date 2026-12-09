@@ -1,14 +1,22 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Clock, Plus, X } from 'lucide-react';
 import {
+  ALL_WEEKDAYS,
   EnabledMetrics,
   HealthRecord,
   MeasurementArm,
+  WEEKDAY_SHORT_LABELS,
   computeEffectiveAge,
+  formatMedicationDaysLabel,
+  getSuggestedTimesForCount,
+  normalizeMedicationDays,
+  normalizeMedicationTimes,
 } from '../utils/healthMetrics';
 import { ReminderSettings } from '../utils/storage';
 import { Clock24Panel } from './Clock24Panel';
 import { EntryForm } from './EntryForm';
+
+const REMINDER_FREQUENCY_OPTIONS = [1, 2, 3, 4];
 
 interface HomeRecordPageProps {
   defaultArm: MeasurementArm;
@@ -58,14 +66,16 @@ export function HomeRecordPage({
   const [heightInput, setHeightInput] = useState('');
   const [errors, setErrors] = useState<{ age?: string; height?: string }>({});
   const [reminderEnabled, setReminderEnabled] = useState(reminder.enabled);
-  const [reminderHour, setReminderHour] = useState<number>(() => {
-    const parsed = Number(reminder.time.slice(0, 2));
-    return Number.isInteger(parsed) && parsed >= 0 && parsed <= 23 ? parsed : 8;
-  });
-  const [reminderMinute, setReminderMinute] = useState<number>(() => {
-    const parsed = Number(reminder.time.slice(3, 5));
-    return Number.isInteger(parsed) && parsed >= 0 && parsed <= 59 ? parsed : 0;
-  });
+  const [reminderTimes, setReminderTimes] = useState<string[]>(() =>
+    reminder.times?.length ? reminder.times : [reminder.time || '08:00']
+  );
+  const [reminderDays, setReminderDays] = useState<number[]>(() =>
+    reminder.daysOfWeek?.length ? normalizeMedicationDays(reminder.daysOfWeek) : [...ALL_WEEKDAYS]
+  );
+  const [reminderError, setReminderError] = useState<string | null>(null);
+  const [editingReminderTimeIndex, setEditingReminderTimeIndex] = useState<number | null>(null);
+  const [clockHour, setClockHour] = useState(8);
+  const [clockMinute, setClockMinute] = useState(0);
 
   const showBasicDataButton = enabledMetrics.age || enabledMetrics.height;
 
@@ -99,17 +109,90 @@ export function HomeRecordPage({
 
   const handleOpenReminderModal = () => {
     setReminderEnabled(reminder.enabled);
-    const parsedH = Number(reminder.time.slice(0, 2));
-    const parsedM = Number(reminder.time.slice(3, 5));
-    setReminderHour(Number.isInteger(parsedH) && parsedH >= 0 && parsedH <= 23 ? parsedH : 8);
-    setReminderMinute(Number.isInteger(parsedM) && parsedM >= 0 && parsedM <= 59 ? parsedM : 0);
+    setReminderTimes(reminder.times?.length ? [...reminder.times] : [reminder.time || '08:00']);
+    setReminderDays(
+      reminder.daysOfWeek?.length ? normalizeMedicationDays(reminder.daysOfWeek) : [...ALL_WEEKDAYS]
+    );
+    setReminderError(null);
+    setEditingReminderTimeIndex(null);
     setReminderModalOpen(true);
+  };
+
+  const handleToggleReminderDay = (day: number) => {
+    if (!reminderEnabled) return;
+    setReminderDays((prev) => {
+      const next = prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day];
+      return normalizeMedicationDays(next);
+    });
+    if (reminderError) setReminderError(null);
+  };
+
+  const handleSetReminderFrequency = (count: number) => {
+    if (!reminderEnabled) return;
+    setReminderTimes((prev) => getSuggestedTimesForCount(count, prev));
+    if (reminderError) setReminderError(null);
+  };
+
+  const openClockForReminderIndex = (index: number) => {
+    if (!reminderEnabled) return;
+    const [hhStr, mmStr] = (reminderTimes[index] ?? '08:00').split(':');
+    const hh = Number(hhStr);
+    const mm = Number(mmStr);
+    setClockHour(Number.isInteger(hh) && hh >= 0 && hh <= 23 ? hh : 8);
+    setClockMinute(Number.isInteger(mm) && mm >= 0 && mm <= 59 ? mm : 0);
+    setEditingReminderTimeIndex(index);
+  };
+
+  const handleConfirmReminderClockTime = () => {
+    if (editingReminderTimeIndex === null) return;
+    const formatted = `${String(clockHour).padStart(2, '0')}:${String(clockMinute).padStart(2, '0')}`;
+    setReminderTimes((prev) => prev.map((t, i) => (i === editingReminderTimeIndex ? formatted : t)));
+    setEditingReminderTimeIndex(null);
+    if (reminderError) setReminderError(null);
   };
 
   const handleSaveReminder = (e: React.FormEvent) => {
     e.preventDefault();
+    const normalizedTimes = normalizeMedicationTimes(reminderTimes);
+    const normalizedDays = normalizeMedicationDays(reminderDays);
+
+    if (!reminderEnabled) {
+      const fallbackTimes =
+        normalizedTimes.length > 0
+          ? normalizedTimes
+          : reminder.times?.length
+          ? reminder.times
+          : [reminder.time || '08:00'];
+      const fallbackDays =
+        normalizedDays.length > 0
+          ? normalizedDays
+          : reminder.daysOfWeek?.length
+          ? normalizeMedicationDays(reminder.daysOfWeek)
+          : [...ALL_WEEKDAYS];
+      onUpdateReminder({
+        enabled: false,
+        time: fallbackTimes[0],
+        times: fallbackTimes,
+        daysOfWeek: fallbackDays,
+      });
+      setReminderModalOpen(false);
+      return;
+    }
+
+    if (normalizedTimes.length === 0) {
+      setReminderError('請至少設定一個有效量測時間');
+      return;
+    }
+    if (normalizedTimes.length !== reminderTimes.length) {
+      setReminderError('量測提醒時間不可重複，請調整為不同時段');
+      return;
+    }
+    if (normalizedDays.length === 0) {
+      setReminderError('請至少選擇一個提醒星期');
+      return;
+    }
+
     if (
-      reminderEnabled &&
       typeof Notification !== 'undefined' &&
       Notification.permission === 'default'
     ) {
@@ -120,8 +203,10 @@ export function HomeRecordPage({
       }
     }
     onUpdateReminder({
-      enabled: reminderEnabled,
-      time: `${String(reminderHour).padStart(2, '0')}:${String(reminderMinute).padStart(2, '0')}`,
+      enabled: true,
+      time: normalizedTimes[0],
+      times: normalizedTimes,
+      daysOfWeek: normalizedDays,
     });
     setReminderModalOpen(false);
   };
@@ -346,7 +431,11 @@ export function HomeRecordPage({
         ref={reminderDialogRef}
         onCancel={(e) => {
           e.preventDefault();
-          setReminderModalOpen(false);
+          if (editingReminderTimeIndex !== null) {
+            setEditingReminderTimeIndex(null);
+          } else {
+            setReminderModalOpen(false);
+          }
         }}
         onClick={(e) => {
           if (e.target === reminderDialogRef.current) {
@@ -354,17 +443,25 @@ export function HomeRecordPage({
           }
         }}
         aria-labelledby={`${modalId}-reminder-title`}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-0 shadow-xl backdrop:bg-slate-900/50 dark:backdrop:bg-black/65 backdrop:backdrop-blur-xs"
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-0 shadow-xl backdrop:bg-slate-900/50 dark:backdrop:bg-black/65 backdrop:backdrop-blur-xs"
       >
         {reminderModalOpen && (
-          <form onSubmit={handleSaveReminder} className="p-5 sm:p-6 space-y-4">
+          <div className="p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
               <h2 id={`${modalId}-reminder-title`} className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                量測提醒
+                {editingReminderTimeIndex !== null
+                  ? `設定第 ${editingReminderTimeIndex + 1} 次量測時間`
+                  : '量測提醒'}
               </h2>
               <button
                 type="button"
-                onClick={() => setReminderModalOpen(false)}
+                onClick={() => {
+                  if (editingReminderTimeIndex !== null) {
+                    setEditingReminderTimeIndex(null);
+                  } else {
+                    setReminderModalOpen(false);
+                  }
+                }}
                 aria-label="關閉提醒視窗"
                 className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
@@ -372,47 +469,188 @@ export function HomeRecordPage({
               </button>
             </div>
 
-            <label className="flex items-center justify-between gap-3 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 cursor-pointer select-none">
-              <span className="text-sm font-medium text-slate-800 dark:text-slate-200">開啟每日量測提醒</span>
-              <input
-                type="checkbox"
-                checked={reminderEnabled}
-                onChange={(e) => setReminderEnabled(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-teal-700 accent-teal-700 focus:ring-teal-600"
-              />
-            </label>
+            {editingReminderTimeIndex !== null ? (
+              <div className="space-y-3">
+                <Clock24Panel
+                  hour={clockHour}
+                  minute={clockMinute}
+                  onChange={(nextHour, nextMinute) => {
+                    setClockHour(nextHour);
+                    setClockMinute(nextMinute);
+                  }}
+                  onConfirm={handleConfirmReminderClockTime}
+                  confirmLabel="確定時間"
+                />
+              </div>
+            ) : (
+              <form onSubmit={handleSaveReminder} className="space-y-4">
+                <label className="flex items-center justify-between gap-3 p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/70 cursor-pointer select-none">
+                  <span className="text-sm font-medium text-slate-800 dark:text-slate-200">開啟量測提醒</span>
+                  <input
+                    type="checkbox"
+                    checked={reminderEnabled}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setReminderEnabled(next);
+                      if (!next && reminderError) setReminderError(null);
+                    }}
+                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-teal-700 accent-teal-700 focus:ring-teal-600"
+                  />
+                </label>
 
-            <div className="space-y-2">
-              <span className="block text-xs font-medium text-slate-500 dark:text-slate-400">
-                調整時間（24小時制）
-              </span>
-              <Clock24Panel
-                hour={reminderHour}
-                minute={reminderMinute}
-                disabled={!reminderEnabled}
-                onChange={(nextHour, nextMinute) => {
-                  setReminderHour(nextHour);
-                  setReminderMinute(nextMinute);
-                }}
-              />
-            </div>
+                <fieldset
+                  disabled={!reminderEnabled}
+                  aria-disabled={!reminderEnabled}
+                  className={`space-y-4 transition-opacity ${
+                    !reminderEnabled ? 'opacity-45 pointer-events-none select-none' : ''
+                  }`}
+                >
+                  {/* Days of Week */}
+                  <div>
+                    <div className="flex items-center justify-end gap-2 mb-1.5">
+                      <span className="text-xs font-medium text-teal-700 dark:text-teal-400">
+                        {reminderDays.length > 0 ? formatMedicationDaysLabel(reminderDays) : '尚未選擇'}
+                      </span>
+                      {reminderDays.length < ALL_WEEKDAYS.length && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!reminderEnabled) return;
+                            setReminderDays([...ALL_WEEKDAYS]);
+                            if (reminderError) setReminderError(null);
+                          }}
+                          className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-teal-700 dark:hover:text-teal-300 underline underline-offset-2"
+                        >
+                          每天
+                        </button>
+                      )}
+                    </div>
+                    <div role="group" aria-label="選擇量測提醒星期" className="grid grid-cols-7 gap-1.5">
+                      {ALL_WEEKDAYS.map((day) => {
+                        const active = reminderDays.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            onClick={() => handleToggleReminderDay(day)}
+                            aria-pressed={active}
+                            aria-label={`星期${WEEKDAY_SHORT_LABELS[day]}`}
+                            className={`h-9 rounded-lg border text-xs font-medium transition-colors ${
+                              active
+                                ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
+                                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {WEEKDAY_SHORT_LABELS[day]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setReminderModalOpen(false)}
-                className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-              >
-                取消
-              </button>
-              <button
-                type="submit"
-                className="h-10 px-5 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800"
-              >
-                儲存
-              </button>
-            </div>
-          </form>
+                  {/* Daily Reminder Frequency */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                        一天提醒幾次
+                      </span>
+                      <span className="font-mono-tabular text-xs font-semibold text-teal-700 dark:text-teal-400">
+                        {reminderTimes.length} 次
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="grid grid-cols-4 gap-1.5 flex-1">
+                        {REMINDER_FREQUENCY_OPTIONS.map((freq) => (
+                          <button
+                            key={freq}
+                            type="button"
+                            onClick={() => handleSetReminderFrequency(freq)}
+                            aria-pressed={reminderTimes.length === freq}
+                            className={`h-9 rounded-lg border text-xs font-medium transition-colors ${
+                              reminderTimes.length === freq
+                                ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
+                                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {freq} 次
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!reminderEnabled || reminderTimes.length >= 8}
+                        onClick={() => handleSetReminderFrequency(reminderTimes.length + 1)}
+                        aria-label="增加每日量測提醒次數"
+                        className="h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-45 inline-flex items-center justify-center"
+                      >
+                        <Plus className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Scheduled Time Slots */}
+                  <div className="space-y-2">
+                    <span className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                      提醒時間設定
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {reminderTimes.map((timeVal, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openClockForReminderIndex(idx)}
+                            aria-label={`設定第 ${idx + 1} 次量測提醒時間（目前 ${timeVal}）`}
+                            className="flex-1 h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-between text-sm transition-colors"
+                          >
+                            <span className="font-mono-tabular text-xs text-slate-500 dark:text-slate-400">{idx + 1}</span>
+                            <span className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+                              {timeVal}
+                            </span>
+                          </button>
+                          {reminderTimes.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!reminderEnabled) return;
+                                setReminderTimes((prev) => prev.filter((_, i) => i !== idx));
+                              }}
+                              aria-label={`移除第 ${idx + 1} 次量測時間`}
+                              className="h-10 w-8 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 inline-flex items-center justify-center"
+                            >
+                              <X className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </fieldset>
+
+                {reminderError && (
+                  <p role="alert" className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                    {reminderError}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setReminderModalOpen(false)}
+                    className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-10 px-5 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800"
+                  >
+                    儲存
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         )}
       </dialog>
     </div>

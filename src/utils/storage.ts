@@ -1,4 +1,5 @@
 import {
+  ALL_WEEKDAYS,
   DEFAULT_ENABLED_METRICS,
   EnabledMetrics,
   Gender,
@@ -11,6 +12,7 @@ import {
   generateSeedRecords,
   isHomeDraftExpired,
   mergeImportedRecords,
+  normalizeMedicationDays,
   normalizeMedicationTimes,
   sortRecordsDesc,
 } from './healthMetrics';
@@ -23,10 +25,13 @@ const HOME_DRAFT_STORAGE_KEY = 'pulselog_home_entry_draft_v1';
 const REMINDER_STORAGE_KEY = 'pulselog_reminder_v1';
 const MEDICATIONS_STORAGE_KEY = 'pulselog_medications_v1';
 const MEDICATION_LOGS_STORAGE_KEY = 'pulselog_medication_logs_v1';
+const MEDICATION_SNOOZE_STORAGE_KEY = 'pulselog_medication_snooze_minutes_v1';
 
 export interface ReminderSettings {
   enabled: boolean;
-  time: string; // HH:mm (24h)
+  time: string; // HH:mm (24h, primary slot for backwards compatibility)
+  times: string[]; // sorted unique HH:mm slots
+  daysOfWeek: number[]; // 0=Sun..6=Sat
 }
 
 export interface AppSettings {
@@ -226,6 +231,8 @@ export function clearHomeEntryDraft(): void {
 const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   enabled: false,
   time: '08:00',
+  times: ['08:00'],
+  daysOfWeek: [...ALL_WEEKDAYS],
 };
 
 export function loadReminderSettings(): ReminderSettings {
@@ -233,13 +240,30 @@ export function loadReminderSettings(): ReminderSettings {
     const raw = window.localStorage.getItem(REMINDER_STORAGE_KEY);
     if (!raw) return DEFAULT_REMINDER_SETTINGS;
     const parsed = JSON.parse(raw);
-    const validTime =
+    const validSingleTime =
       typeof parsed?.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(parsed.time)
         ? parsed.time
         : DEFAULT_REMINDER_SETTINGS.time;
+
+    const rawTimes = Array.isArray(parsed?.times)
+      ? normalizeMedicationTimes(
+          parsed.times.filter((t: unknown): t is string => typeof t === 'string')
+        )
+      : [];
+    const times = rawTimes.length > 0 ? rawTimes : [validSingleTime];
+
+    const rawDays = Array.isArray(parsed?.daysOfWeek)
+      ? normalizeMedicationDays(
+          parsed.daysOfWeek.filter((d: unknown): d is number => typeof d === 'number')
+        )
+      : [...ALL_WEEKDAYS];
+    const daysOfWeek = rawDays.length > 0 ? rawDays : [...ALL_WEEKDAYS];
+
     return {
       enabled: Boolean(parsed?.enabled),
-      time: validTime,
+      time: times[0],
+      times,
+      daysOfWeek,
     };
   } catch {
     return DEFAULT_REMINDER_SETTINGS;
@@ -248,7 +272,19 @@ export function loadReminderSettings(): ReminderSettings {
 
 export function saveReminderSettings(settings: ReminderSettings): void {
   try {
-    window.localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(settings));
+    const cleanTimes = normalizeMedicationTimes(settings.times);
+    const times = cleanTimes.length > 0 ? cleanTimes : [DEFAULT_REMINDER_SETTINGS.time];
+    const cleanDays = normalizeMedicationDays(settings.daysOfWeek);
+    const daysOfWeek = cleanDays.length > 0 ? cleanDays : [...ALL_WEEKDAYS];
+    window.localStorage.setItem(
+      REMINDER_STORAGE_KEY,
+      JSON.stringify({
+        enabled: Boolean(settings.enabled),
+        time: times[0],
+        times,
+        daysOfWeek,
+      })
+    );
   } catch {
     // Ignore storage quota errors
   }
@@ -276,11 +312,19 @@ export function loadMedications(): MedicationReminder[] {
         const cleanTimes = normalizeMedicationTimes(
           item.times.filter((t): t is string => typeof t === 'string')
         );
+        const rawDays = Array.isArray((item as { daysOfWeek?: unknown }).daysOfWeek)
+          ? normalizeMedicationDays(
+              ((item as { daysOfWeek?: unknown[] }).daysOfWeek ?? []).filter(
+                (d): d is number => typeof d === 'number'
+              )
+            )
+          : [...ALL_WEEKDAYS];
         return {
           id: item.id,
           name: item.name.trim() || '未命名藥品',
           pillsPerDose: Math.round(item.pillsPerDose * 10) / 10,
           times: cleanTimes.length > 0 ? cleanTimes : ['08:00'],
+          daysOfWeek: rawDays.length > 0 ? rawDays : [...ALL_WEEKDAYS],
           enabled: Boolean(item.enabled),
         };
       });
@@ -331,6 +375,31 @@ export function saveMedicationLogs(logs: MedicationDailyLogs): void {
       trimmed[d] = logs[d];
     }
     window.localStorage.setItem(MEDICATION_LOGS_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export const DEFAULT_MEDICATION_SNOOZE_MINUTES = 10;
+
+export function loadMedicationSnoozeMinutes(): number {
+  try {
+    const raw = window.localStorage.getItem(MEDICATION_SNOOZE_STORAGE_KEY);
+    if (!raw) return DEFAULT_MEDICATION_SNOOZE_MINUTES;
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 120) {
+      return parsed;
+    }
+    return DEFAULT_MEDICATION_SNOOZE_MINUTES;
+  } catch {
+    return DEFAULT_MEDICATION_SNOOZE_MINUTES;
+  }
+}
+
+export function saveMedicationSnoozeMinutes(minutes: number): void {
+  try {
+    const clamped = Math.max(1, Math.min(120, Math.round(minutes)));
+    window.localStorage.setItem(MEDICATION_SNOOZE_STORAGE_KEY, String(clamped));
   } catch {
     // Ignore storage quota errors
   }

@@ -13,7 +13,9 @@ import {
   filterRecordsByPeriod,
   filterRecordsByRange,
   filterRecordsLastMonth,
+  filterPendingAlertMedications,
   findDueMedications,
+  formatMedicationDaysLabel,
   generateSeedRecords,
   getAgeBpReferenceRange,
   getAgeHrReferenceRange,
@@ -22,7 +24,10 @@ import {
   getSuggestedTimesForCount,
   getWeightReferenceRange,
   isHomeDraftExpired,
+  isMeasurementReminderDue,
   mergeImportedRecords,
+  mergeMedicationsForAlert,
+  normalizeMedicationDays,
   normalizeMedicationTimes,
   parseRecordsFromCsv,
   recordsToCsv,
@@ -415,10 +420,66 @@ test('medication reminder helpers normalize times, find due medications, and tog
   assert.equal(dueAt8.length, 1);
   assert.equal(dueAt8[0].id, 'm1');
 
+  const medsOverlap = [
+    { id: 'm1', name: '降血壓藥', pillsPerDose: 1, times: ['08:00', '20:00'], enabled: true },
+    { id: 'm2', name: '維他命 D', pillsPerDose: 2, times: ['08:00'], enabled: true },
+    { id: 'm3', name: '葉黃素', pillsPerDose: 1, times: ['12:30'], enabled: true },
+  ];
+  const mergedAt8 = mergeMedicationsForAlert(medsOverlap, '08:00', medsOverlap[0]);
+  assert.deepEqual(
+    mergedAt8.map((m) => m.id),
+    ['m1', 'm2']
+  );
+
+  const pendingAfterM1Taken = filterPendingAlertMedications(mergedAt8, medsOverlap, '08:00', {
+    m1: ['08:00'],
+  });
+  assert.deepEqual(
+    pendingAfterM1Taken.map((m) => m.id),
+    ['m2']
+  );
+
   let logs = toggleMedicationDoseTime({}, '2026-12-08', 'm1', '08:00');
   assert.deepEqual(logs['2026-12-08']['m1'], ['08:00']);
   logs = toggleMedicationDoseTime(logs, '2026-12-08', 'm1', '20:00');
   assert.deepEqual(logs['2026-12-08']['m1'], ['08:00', '20:00']);
   logs = toggleMedicationDoseTime(logs, '2026-12-08', 'm1', '08:00');
   assert.deepEqual(logs['2026-12-08']['m1'], ['20:00']);
+
+  // Weekday scheduling normalization, label formatting, and due filtering
+  assert.deepEqual(normalizeMedicationDays([5, 1, 3, 1, 9]), [1, 3, 5]);
+  assert.equal(formatMedicationDaysLabel([1, 2, 3, 4, 5, 6, 0]), '每天');
+  assert.equal(formatMedicationDaysLabel([1, 2, 3, 4, 5]), '週一至週五');
+  assert.equal(formatMedicationDaysLabel([6, 0]), '週末');
+  assert.equal(formatMedicationDaysLabel([1, 3, 5]), '週一、三、五');
+
+  const weekdayMeds = [
+    { id: 'w1', name: '週一三五藥', pillsPerDose: 1, times: ['08:00'], daysOfWeek: [1, 3, 5], enabled: true },
+    { id: 'w2', name: '週末藥', pillsPerDose: 1, times: ['08:00'], daysOfWeek: [6, 0], enabled: true },
+    { id: 'w3', name: '每日藥', pillsPerDose: 1, times: ['08:00'], enabled: true },
+  ];
+  assert.deepEqual(
+    findDueMedications(weekdayMeds, '08:00', 1).map((m) => m.id),
+    ['w1', 'w3']
+  );
+  assert.deepEqual(
+    findDueMedications(weekdayMeds, '08:00', 0).map((m) => m.id),
+    ['w2', 'w3']
+  );
+  assert.deepEqual(
+    mergeMedicationsForAlert(weekdayMeds, '08:00', weekdayMeds[0]).map((m) => m.id),
+    ['w1', 'w3']
+  );
+
+  // Measurement reminder multi-time & weekday scheduling
+  const measReminder = {
+    enabled: true,
+    times: ['08:00', '20:30'],
+    daysOfWeek: [1, 3, 5],
+  };
+  assert.equal(isMeasurementReminderDue(measReminder, '08:00', 1), true);
+  assert.equal(isMeasurementReminderDue(measReminder, '20:30', 5), true);
+  assert.equal(isMeasurementReminderDue(measReminder, '08:00', 2), false);
+  assert.equal(isMeasurementReminderDue(measReminder, '12:00', 1), false);
+  assert.equal(isMeasurementReminderDue({ ...measReminder, enabled: false }, '08:00', 1), false);
 });

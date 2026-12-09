@@ -1292,17 +1292,65 @@ export function generateSeedRecords(referenceDate: Date = new Date()): HealthRec
   return sortRecordsDesc(records);
 }
 
+export const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const;
+
+export const WEEKDAY_SHORT_LABELS: Record<number, string> = {
+  1: '一',
+  2: '二',
+  3: '三',
+  4: '四',
+  5: '五',
+  6: '六',
+  0: '日',
+};
+
 export interface MedicationReminder {
   id: string;
   name: string;
   pillsPerDose: number;
   times: string[]; // sorted unique HH:mm (length = doses per day)
+  daysOfWeek?: number[]; // 0=Sun..6=Sat; omitted or all 7 means every day
   enabled: boolean;
 }
 
 export type MedicationDailyLogs = Record<string, Record<string, string[]>>;
 
 const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function normalizeMedicationDays(days?: number[]): number[] {
+  if (!days) return [...ALL_WEEKDAYS];
+  const validSet = new Set(
+    days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+  );
+  return ALL_WEEKDAYS.filter((d) => validSet.has(d));
+}
+
+export function isMedicationScheduledOnDay(
+  med: Pick<MedicationReminder, 'daysOfWeek'>,
+  dayOfWeek: number
+): boolean {
+  if (!med.daysOfWeek || med.daysOfWeek.length === 0) {
+    return true;
+  }
+  return med.daysOfWeek.includes(dayOfWeek);
+}
+
+export function formatMedicationDaysLabel(days?: number[]): string {
+  const normalized = normalizeMedicationDays(days);
+  if (normalized.length === 0 || normalized.length === ALL_WEEKDAYS.length) {
+    return '每天';
+  }
+  if (
+    normalized.length === 5 &&
+    [1, 2, 3, 4, 5].every((d, idx) => normalized[idx] === d)
+  ) {
+    return '週一至週五';
+  }
+  if (normalized.length === 2 && normalized[0] === 6 && normalized[1] === 0) {
+    return '週末';
+  }
+  return `週${normalized.map((d) => WEEKDAY_SHORT_LABELS[d]).join('、')}`;
+}
 
 export function getTodayDateKey(date: Date = new Date()): string {
   const y = date.getFullYear();
@@ -1357,10 +1405,52 @@ export function getSuggestedTimesForCount(count: number, currentTimes: string[] 
 
 export function findDueMedications(
   medications: MedicationReminder[],
-  currentHHMM: string
+  currentHHMM: string,
+  currentDayOfWeek?: number
 ): MedicationReminder[] {
   if (!TIME_HHMM_REGEX.test(currentHHMM)) return [];
-  return medications.filter((m) => m.enabled && m.times.includes(currentHHMM));
+  return medications.filter(
+    (m) =>
+      m.enabled &&
+      m.times.includes(currentHHMM) &&
+      (typeof currentDayOfWeek !== 'number' || isMedicationScheduledOnDay(m, currentDayOfWeek))
+  );
+}
+
+export function mergeMedicationsForAlert(
+  medications: MedicationReminder[],
+  triggerTime: string,
+  primaryMed?: MedicationReminder,
+  currentDayOfWeek?: number
+): MedicationReminder[] {
+  const due = findDueMedications(medications, triggerTime, currentDayOfWeek);
+  if (!primaryMed) return due;
+
+  const primaryDays = normalizeMedicationDays(primaryMed.daysOfWeek);
+  const others = due.filter((m) => {
+    if (m.id === primaryMed.id) return false;
+    if (typeof currentDayOfWeek === 'number') return true;
+    const otherDays = normalizeMedicationDays(m.daysOfWeek);
+    return otherDays.some((d) => primaryDays.includes(d));
+  });
+  const resolvedPrimary = medications.find((m) => m.id === primaryMed.id) ?? primaryMed;
+  return [resolvedPrimary, ...others];
+}
+
+export function filterPendingAlertMedications(
+  alertMeds: MedicationReminder[],
+  allMedications: MedicationReminder[],
+  triggerTime: string,
+  dayLogs: Record<string, string[]> = {}
+): MedicationReminder[] {
+  return alertMeds
+    .map((m) => allMedications.find((cur) => cur.id === m.id) ?? m)
+    .filter((m) => {
+      const stillExists = allMedications.some((cur) => cur.id === m.id);
+      if (!stillExists) return false;
+      const takenTimes = dayLogs[m.id] ?? [];
+      return !takenTimes.includes(triggerTime);
+    });
 }
 
 export function toggleMedicationDoseTime(
@@ -1384,4 +1474,22 @@ export function toggleMedicationDoseTime(
     },
   };
 }
+
+export function isMeasurementReminderDue(
+  reminder: { enabled: boolean; times: string[]; daysOfWeek?: number[] },
+  currentHHMM: string,
+  dayOfWeek: number
+): boolean {
+  if (!reminder.enabled || !TIME_HHMM_REGEX.test(currentHHMM)) {
+    return false;
+  }
+  if (!reminder.times.includes(currentHHMM)) {
+    return false;
+  }
+  if (!reminder.daysOfWeek || reminder.daysOfWeek.length === 0) {
+    return true;
+  }
+  return reminder.daysOfWeek.includes(dayOfWeek);
+}
+
 

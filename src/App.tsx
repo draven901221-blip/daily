@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, ClipboardList, FilePlus2, LineChart, Menu, Pill, Settings, X } from 'lucide-react';
+import { ClipboardList, FilePlus2, LineChart, Menu, Pill, Settings, X } from 'lucide-react';
 import { EntryForm } from './components/EntryForm';
 import { HomeRecordPage } from './components/HomeRecordPage';
+import { ActiveMeasurementAlert, MeasurementReminderPopup } from './components/MeasurementReminderPopup';
 import { ActiveMedicationAlert, MedicationReminderPopup } from './components/MedicationReminderPopup';
 import { MedicationsPage } from './components/MedicationsPage';
 import { RecordsTablePage } from './components/RecordsTablePage';
@@ -12,9 +13,12 @@ import {
   MedicationDailyLogs,
   MedicationReminder,
   computeEffectiveAge,
+  filterPendingAlertMedications,
   findDueMedications,
   getTodayDateKey,
+  isMeasurementReminderDue,
   mergeImportedRecords,
+  mergeMedicationsForAlert,
   sortRecordsDesc,
   toggleMedicationDoseTime,
 } from './utils/healthMetrics';
@@ -23,11 +27,13 @@ import {
   ReminderSettings,
   loadAppSettings,
   loadMedicationLogs,
+  loadMedicationSnoozeMinutes,
   loadMedications,
   loadReminderSettings,
   loadStoredRecords,
   saveAppSettings,
   saveMedicationLogs,
+  saveMedicationSnoozeMinutes,
   saveMedications,
   saveReminderSettings,
   saveStoredRecords,
@@ -41,12 +47,18 @@ export default function App() {
   const [records, setRecords] = useState<HealthRecord[]>(() => loadStoredRecords());
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [reminder, setReminder] = useState<ReminderSettings>(() => loadReminderSettings());
-  const [activeReminderBanner, setActiveReminderBanner] = useState<string | null>(null);
+  const [activeMeasurementAlert, setActiveMeasurementAlert] = useState<ActiveMeasurementAlert | null>(null);
   const lastReminderStampRef = useRef<string>('');
   const [medications, setMedications] = useState<MedicationReminder[]>(() => loadMedications());
   const [medicationLogs, setMedicationLogs] = useState<MedicationDailyLogs>(() => loadMedicationLogs());
+  const [medSnoozeMinutes, setMedSnoozeMinutes] = useState<number>(() => loadMedicationSnoozeMinutes());
   const [activeMedicationAlert, setActiveMedicationAlert] = useState<ActiveMedicationAlert | null>(null);
   const lastMedAlertStampRef = useRef<string>('');
+  const snoozeTimerIdsRef = useRef<number[]>([]);
+  const medicationsRef = useRef<MedicationReminder[]>(medications);
+  medicationsRef.current = medications;
+  const medicationLogsRef = useRef<MedicationDailyLogs>(medicationLogs);
+  medicationLogsRef.current = medicationLogs;
   const [editingRecord, setEditingRecord] = useState<HealthRecord | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -66,7 +78,7 @@ export default function App() {
 
   useEffect(() => {
     if (!reminder.enabled) {
-      setActiveReminderBanner(null);
+      setActiveMeasurementAlert(null);
       return;
     }
     const checkReminder = () => {
@@ -74,17 +86,17 @@ export default function App() {
       const hh = String(now.getHours()).padStart(2, '0');
       const mm = String(now.getMinutes()).padStart(2, '0');
       const currentHHMM = `${hh}:${mm}`;
-      if (currentHHMM !== reminder.time) return;
+      if (!isMeasurementReminderDue(reminder, currentHHMM, now.getDay())) return;
 
-      const dayStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${currentHHMM}`;
+      const dayStamp = `${getTodayDateKey(now)} ${currentHHMM}`;
       if (lastReminderStampRef.current === dayStamp) return;
       lastReminderStampRef.current = dayStamp;
 
-      setActiveReminderBanner(`量測提醒（${reminder.time}）：記得測量並紀錄今天的身體數據`);
+      setActiveMeasurementAlert({ triggerTime: currentHHMM });
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
           new Notification('日誌量測提醒', {
-            body: `現在是 ${reminder.time}，記得測量並紀錄今天的身體數據`,
+            body: `現在是 ${currentHHMM}，記得測量並紀錄今天的身體數據`,
           });
         } catch {
           // Ignore notification delivery errors
@@ -107,6 +119,17 @@ export default function App() {
   }, [medicationLogs]);
 
   useEffect(() => {
+    saveMedicationSnoozeMinutes(medSnoozeMinutes);
+  }, [medSnoozeMinutes]);
+
+  useEffect(() => {
+    return () => {
+      snoozeTimerIdsRef.current.forEach((id) => window.clearTimeout(id));
+      snoozeTimerIdsRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
     const enabledMeds = medications.filter((m) => m.enabled && m.times.length > 0);
     if (enabledMeds.length === 0) return;
 
@@ -119,7 +142,7 @@ export default function App() {
       const stamp = `${dateKey} ${currentHHMM}`;
       if (lastMedAlertStampRef.current === stamp) return;
 
-      const dueMeds = findDueMedications(enabledMeds, currentHHMM);
+      const dueMeds = findDueMedications(enabledMeds, currentHHMM, now.getDay());
       if (dueMeds.length === 0) return;
 
       const dayLogs = medicationLogs[dateKey] ?? {};
@@ -238,12 +261,81 @@ export default function App() {
   };
 
   const handlePreviewMedicationPopup = (med: MedicationReminder) => {
-    setActiveTab('home');
+    const triggerTime = med.times[0] ?? '08:00';
+    const mergedMeds = mergeMedicationsForAlert(medications, triggerTime, med);
     setMenuOpen(false);
     setActiveMedicationAlert({
-      medications: [med],
-      triggerTime: med.times[0] ?? '08:00',
+      medications: mergedMeds,
+      triggerTime,
+      isPreview: true,
     });
+  };
+
+  const handleSnoozeMedicationAlert = (alert: ActiveMedicationAlert) => {
+    if (alert.isPreview) return;
+    setActiveMedicationAlert(null);
+    const delayMs = Math.max(1, Math.min(120, Math.round(medSnoozeMinutes))) * 60 * 1000;
+    const timerId = window.setTimeout(() => {
+      snoozeTimerIdsRef.current = snoozeTimerIdsRef.current.filter((id) => id !== timerId);
+      const now = new Date();
+      const dateKey = getTodayDateKey(now);
+      const dayLogs = medicationLogsRef.current[dateKey] ?? {};
+      const pending = filterPendingAlertMedications(
+        alert.medications,
+        medicationsRef.current,
+        alert.triggerTime,
+        dayLogs
+      );
+      if (pending.length === 0) return;
+
+      setActiveMedicationAlert((prev) => {
+        if (!prev) {
+          return {
+            medications: pending,
+            triggerTime: alert.triggerTime,
+          };
+        }
+        const existingIds = new Set(prev.medications.map((m) => m.id));
+        const combined = [...prev.medications, ...pending.filter((m) => !existingIds.has(m.id))];
+        return {
+          medications: combined,
+          triggerTime: prev.triggerTime,
+        };
+      });
+
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          const names = pending.map((m) => `${m.name}（${m.pillsPerDose} 顆）`).join('、');
+          new Notification('日誌吃藥提醒（稍後提醒）', {
+            body: `請記得服用：${names}`,
+          });
+        } catch {
+          // Ignore notification delivery errors
+        }
+      }
+    }, delayMs);
+
+    snoozeTimerIdsRef.current.push(timerId);
+  };
+
+  const handleSnoozeMeasurementAlert = (alert: ActiveMeasurementAlert) => {
+    setActiveMeasurementAlert(null);
+    const delayMs = Math.max(1, Math.min(120, Math.round(medSnoozeMinutes))) * 60 * 1000;
+    const timerId = window.setTimeout(() => {
+      snoozeTimerIdsRef.current = snoozeTimerIdsRef.current.filter((id) => id !== timerId);
+      setActiveMeasurementAlert({ triggerTime: alert.triggerTime });
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification('日誌量測提醒（稍後提醒）', {
+            body: '記得測量並紀錄今天的身體數據',
+          });
+        } catch {
+          // Ignore notification delivery errors
+        }
+      }
+    }, delayMs);
+
+    snoozeTimerIdsRef.current.push(timerId);
   };
 
   const todayKey = getTodayDateKey(new Date());
@@ -348,26 +440,6 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 md:py-10">
-        {activeReminderBanner && (
-          <div
-            role="status"
-            className="max-w-3xl mx-auto mb-4 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-200 text-sm"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Bell className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" aria-hidden="true" />
-              <span className="font-medium truncate">{activeReminderBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveReminderBanner(null)}
-              aria-label="關閉量測提醒通知"
-              className="p-1 rounded-md text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 shrink-0"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
         {activeTab === 'home' && (
           <HomeRecordPage
             defaultArm={settings.defaultArm}
@@ -414,6 +486,8 @@ export default function App() {
           <MedicationsPage
             medications={medications}
             todayTakenByMed={todayTakenByMed}
+            snoozeMinutes={medSnoozeMinutes}
+            onChangeSnoozeMinutes={setMedSnoozeMinutes}
             onSaveMedication={handleSaveMedication}
             onToggleMedicationEnabled={handleToggleMedicationEnabled}
             onDeleteMedication={handleDeleteMedication}
@@ -436,8 +510,22 @@ export default function App() {
       <MedicationReminderPopup
         alert={activeMedicationAlert}
         todayTakenByMed={todayTakenByMed}
+        snoozeMinutes={medSnoozeMinutes}
         onToggleDose={handleToggleMedicationDose}
+        onSnooze={handleSnoozeMedicationAlert}
         onClose={() => setActiveMedicationAlert(null)}
+      />
+
+      <MeasurementReminderPopup
+        alert={activeMeasurementAlert}
+        snoozeMinutes={medSnoozeMinutes}
+        showGoToHome={activeTab !== 'home'}
+        onGoToHome={() => {
+          setActiveMeasurementAlert(null);
+          handleNavigate('home');
+        }}
+        onSnooze={handleSnoozeMeasurementAlert}
+        onClose={() => setActiveMeasurementAlert(null)}
       />
 
       {/* Accessible Edit Modal Dialog (Triggered from Records Table Edit Mode) */}
