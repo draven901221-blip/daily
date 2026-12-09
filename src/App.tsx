@@ -1,23 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, ClipboardList, FilePlus2, LineChart, Menu, Settings, X } from 'lucide-react';
+import { Bell, ClipboardList, FilePlus2, LineChart, Menu, Pill, Settings, X } from 'lucide-react';
 import { EntryForm } from './components/EntryForm';
 import { HomeRecordPage } from './components/HomeRecordPage';
+import { ActiveMedicationAlert, MedicationReminderPopup } from './components/MedicationReminderPopup';
+import { MedicationsPage } from './components/MedicationsPage';
 import { RecordsTablePage } from './components/RecordsTablePage';
 import { SettingsPage } from './components/SettingsPage';
 import { TrendsPage } from './components/TrendsPage';
-import { HealthRecord, computeEffectiveAge, mergeImportedRecords, sortRecordsDesc } from './utils/healthMetrics';
+import {
+  HealthRecord,
+  MedicationDailyLogs,
+  MedicationReminder,
+  computeEffectiveAge,
+  findDueMedications,
+  getTodayDateKey,
+  mergeImportedRecords,
+  sortRecordsDesc,
+  toggleMedicationDoseTime,
+} from './utils/healthMetrics';
 import {
   AppSettings,
   ReminderSettings,
   loadAppSettings,
+  loadMedicationLogs,
+  loadMedications,
   loadReminderSettings,
   loadStoredRecords,
   saveAppSettings,
+  saveMedicationLogs,
+  saveMedications,
   saveReminderSettings,
   saveStoredRecords,
 } from './utils/storage';
 
-type PageTab = 'home' | 'records' | 'trends' | 'settings';
+type PageTab = 'home' | 'records' | 'trends' | 'medications' | 'settings';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<PageTab>('home');
@@ -27,6 +43,10 @@ export default function App() {
   const [reminder, setReminder] = useState<ReminderSettings>(() => loadReminderSettings());
   const [activeReminderBanner, setActiveReminderBanner] = useState<string | null>(null);
   const lastReminderStampRef = useRef<string>('');
+  const [medications, setMedications] = useState<MedicationReminder[]>(() => loadMedications());
+  const [medicationLogs, setMedicationLogs] = useState<MedicationDailyLogs>(() => loadMedicationLogs());
+  const [activeMedicationAlert, setActiveMedicationAlert] = useState<ActiveMedicationAlert | null>(null);
+  const lastMedAlertStampRef = useRef<string>('');
   const [editingRecord, setEditingRecord] = useState<HealthRecord | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -76,6 +96,58 @@ export default function App() {
     const timerId = window.setInterval(checkReminder, 15000);
     return () => window.clearInterval(timerId);
   }, [reminder]);
+
+  useEffect(() => {
+    saveMedications(medications);
+    lastMedAlertStampRef.current = '';
+  }, [medications]);
+
+  useEffect(() => {
+    saveMedicationLogs(medicationLogs);
+  }, [medicationLogs]);
+
+  useEffect(() => {
+    const enabledMeds = medications.filter((m) => m.enabled && m.times.length > 0);
+    if (enabledMeds.length === 0) return;
+
+    const checkMedicationSchedule = () => {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const currentHHMM = `${hh}:${mm}`;
+      const dateKey = getTodayDateKey(now);
+      const stamp = `${dateKey} ${currentHHMM}`;
+      if (lastMedAlertStampRef.current === stamp) return;
+
+      const dueMeds = findDueMedications(enabledMeds, currentHHMM);
+      if (dueMeds.length === 0) return;
+
+      const dayLogs = medicationLogs[dateKey] ?? {};
+      const pendingMeds = dueMeds.filter((m) => !(dayLogs[m.id] ?? []).includes(currentHHMM));
+      lastMedAlertStampRef.current = stamp;
+      if (pendingMeds.length === 0) return;
+
+      setActiveMedicationAlert({
+        medications: pendingMeds,
+        triggerTime: currentHHMM,
+      });
+
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          const names = pendingMeds.map((m) => `${m.name}（${m.pillsPerDose} 顆）`).join('、');
+          new Notification('日誌吃藥提醒', {
+            body: `現在是 ${currentHHMM}，請記得服用：${names}`,
+          });
+        } catch {
+          // Ignore notification delivery errors
+        }
+      }
+    };
+
+    checkMedicationSchedule();
+    const timerId = window.setInterval(checkMedicationSchedule, 15000);
+    return () => window.clearInterval(timerId);
+  }, [medications, medicationLogs]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -140,12 +212,50 @@ export default function App() {
     };
   };
 
+  const handleSaveMedication = (data: Omit<MedicationReminder, 'id'>, existingId?: string) => {
+    if (existingId) {
+      setMedications((prev) => prev.map((m) => (m.id === existingId ? { ...data, id: existingId } : m)));
+    } else {
+      const newMed: MedicationReminder = {
+        ...data,
+        id: `med-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      };
+      setMedications((prev) => [...prev, newMed]);
+    }
+  };
+
+  const handleToggleMedicationEnabled = (id: string) => {
+    setMedications((prev) => prev.map((m) => (m.id === id ? { ...m, enabled: !m.enabled } : m)));
+  };
+
+  const handleDeleteMedication = (id: string) => {
+    setMedications((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  const handleToggleMedicationDose = (medicationId: string, doseTime: string) => {
+    const todayKey = getTodayDateKey(new Date());
+    setMedicationLogs((prev) => toggleMedicationDoseTime(prev, todayKey, medicationId, doseTime));
+  };
+
+  const handlePreviewMedicationPopup = (med: MedicationReminder) => {
+    setActiveTab('home');
+    setMenuOpen(false);
+    setActiveMedicationAlert({
+      medications: [med],
+      triggerTime: med.times[0] ?? '08:00',
+    });
+  };
+
+  const todayKey = getTodayDateKey(new Date());
+  const todayTakenByMed = medicationLogs[todayKey] ?? {};
+
   const defaultHeight = settings.defaultHeightCm;
 
   const menuItems: { id: PageTab; label: string; icon: typeof FilePlus2 }[] = [
     { id: 'home', label: '首頁', icon: FilePlus2 },
     { id: 'records', label: '數據', icon: ClipboardList },
     { id: 'trends', label: '圖表', icon: LineChart },
+    { id: 'medications', label: '吃藥提醒', icon: Pill },
     { id: 'settings', label: '設定', icon: Settings },
   ];
 
@@ -300,6 +410,18 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'medications' && (
+          <MedicationsPage
+            medications={medications}
+            todayTakenByMed={todayTakenByMed}
+            onSaveMedication={handleSaveMedication}
+            onToggleMedicationEnabled={handleToggleMedicationEnabled}
+            onDeleteMedication={handleDeleteMedication}
+            onToggleDose={handleToggleMedicationDose}
+            onPreviewPopup={handlePreviewMedicationPopup}
+          />
+        )}
+
         {activeTab === 'settings' && (
           <SettingsPage
             settings={settings}
@@ -310,6 +432,13 @@ export default function App() {
           />
         )}
       </main>
+
+      <MedicationReminderPopup
+        alert={activeMedicationAlert}
+        todayTakenByMed={todayTakenByMed}
+        onToggleDose={handleToggleMedicationDose}
+        onClose={() => setActiveMedicationAlert(null)}
+      />
 
       {/* Accessible Edit Modal Dialog (Triggered from Records Table Edit Mode) */}
       <dialog

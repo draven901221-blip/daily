@@ -5,10 +5,13 @@ import {
   HealthRecord,
   HomeEntryDraft,
   MeasurementArm,
+  MedicationDailyLogs,
+  MedicationReminder,
   ThemeMode,
   generateSeedRecords,
   isHomeDraftExpired,
   mergeImportedRecords,
+  normalizeMedicationTimes,
   sortRecordsDesc,
 } from './healthMetrics';
 
@@ -18,6 +21,8 @@ const SAMPLE_GRANT_KEY = 'pulselog_sample_seeded_v2';
 const SETTINGS_STORAGE_KEY = 'pulselog_settings_v1';
 const HOME_DRAFT_STORAGE_KEY = 'pulselog_home_entry_draft_v1';
 const REMINDER_STORAGE_KEY = 'pulselog_reminder_v1';
+const MEDICATIONS_STORAGE_KEY = 'pulselog_medications_v1';
+const MEDICATION_LOGS_STORAGE_KEY = 'pulselog_medication_logs_v1';
 
 export interface ReminderSettings {
   enabled: boolean;
@@ -244,6 +249,88 @@ export function loadReminderSettings(): ReminderSettings {
 export function saveReminderSettings(settings: ReminderSettings): void {
   try {
     window.localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadMedications(): MedicationReminder[] {
+  try {
+    const raw = window.localStorage.getItem(MEDICATIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is MedicationReminder =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          typeof item.pillsPerDose === 'number' &&
+          Number.isFinite(item.pillsPerDose) &&
+          item.pillsPerDose > 0 &&
+          Array.isArray(item.times)
+      )
+      .map((item) => {
+        const cleanTimes = normalizeMedicationTimes(
+          item.times.filter((t): t is string => typeof t === 'string')
+        );
+        return {
+          id: item.id,
+          name: item.name.trim() || '未命名藥品',
+          pillsPerDose: Math.round(item.pillsPerDose * 10) / 10,
+          times: cleanTimes.length > 0 ? cleanTimes : ['08:00'],
+          enabled: Boolean(item.enabled),
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+export function saveMedications(medications: MedicationReminder[]): void {
+  try {
+    window.localStorage.setItem(MEDICATIONS_STORAGE_KEY, JSON.stringify(medications));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadMedicationLogs(): MedicationDailyLogs {
+  try {
+    const raw = window.localStorage.getItem(MEDICATION_LOGS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    const clean: MedicationDailyLogs = {};
+    for (const [dateKey, dayMap] of Object.entries(parsed)) {
+      if (typeof dayMap !== 'object' || dayMap === null || Array.isArray(dayMap)) continue;
+      const cleanDay: Record<string, string[]> = {};
+      for (const [medId, times] of Object.entries(dayMap)) {
+        if (Array.isArray(times)) {
+          cleanDay[medId] = times.filter((t): t is string => typeof t === 'string');
+        }
+      }
+      clean[dateKey] = cleanDay;
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function saveMedicationLogs(logs: MedicationDailyLogs): void {
+  try {
+    // Keep only the most recent 14 days so localStorage stays lean
+    const sortedDates = Object.keys(logs).sort((a, b) => b.localeCompare(a)).slice(0, 14);
+    const trimmed: MedicationDailyLogs = {};
+    for (const d of sortedDates) {
+      trimmed[d] = logs[d];
+    }
+    window.localStorage.setItem(MEDICATION_LOGS_STORAGE_KEY, JSON.stringify(trimmed));
   } catch {
     // Ignore storage quota errors
   }

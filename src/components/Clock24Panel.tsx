@@ -27,14 +27,32 @@ export function Clock24Panel({
   confirmLabel = '確定',
 }: Clock24PanelProps) {
   const [mode, setMode] = useState<'hour' | 'minute'>('hour');
+  const [editingField, setEditingField] = useState<'hour' | 'minute' | null>(null);
+  const [hourDraft, setHourDraft] = useState(() => pad2(hour));
+  const [minuteDraft, setMinuteDraft] = useState(() => pad2(minute));
+
   const dialRef = useRef<HTMLDivElement | null>(null);
+  const hourInputRef = useRef<HTMLInputElement | null>(null);
+  const minuteInputRef = useRef<HTMLInputElement | null>(null);
+  const lastTouchTapRef = useRef<{ field: 'hour' | 'minute'; time: number } | null>(null);
   const isDraggingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
+  const latestRef = useRef({ hour, minute, mode, disabled, onChange });
+  latestRef.current = { hour, minute, mode, disabled, onChange };
 
   const selectFromPointer = (clientX: number, clientY: number, isFinal: boolean) => {
-    if (disabled) return;
+    const {
+      hour: curHour,
+      minute: curMinute,
+      mode: curMode,
+      disabled: isDisabled,
+      onChange: emitChange,
+    } = latestRef.current;
+    if (isDisabled) return;
     const dial = dialRef.current;
     if (!dial) return;
     const rect = dial.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const dx = clientX - cx;
@@ -44,36 +62,122 @@ export function Clock24Panel({
     let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
     if (angleDeg < 0) angleDeg += 360;
 
-    if (mode === 'hour') {
+    if (curMode === 'hour') {
       const step = Math.round(angleDeg / 30) % 12;
       const isInnerRing = dist < rect.width * 0.31;
       const nextHour = isInnerRing ? step + 12 : step;
-      onChange(nextHour, minute);
+      emitChange(nextHour, curMinute);
+      setHourDraft(pad2(nextHour));
       if (isFinal) {
         setMode('minute');
       }
     } else {
       const nextMinute = Math.round(angleDeg / 6) % 60;
-      onChange(hour, nextMinute);
+      emitChange(curHour, nextMinute);
+      setMinuteDraft(pad2(nextMinute));
     }
   };
 
+  const cleanupWindowListenersRef = useRef<(() => void) | null>(null);
+
+  const stopDragging = (commitCoords?: { x: number; y: number } | null) => {
+    if (!isDraggingRef.current) return;
+    const pointerId = activePointerIdRef.current;
+    isDraggingRef.current = false;
+    activePointerIdRef.current = null;
+
+    cleanupWindowListenersRef.current?.();
+    cleanupWindowListenersRef.current = null;
+
+    if (pointerId !== null && dialRef.current) {
+      try {
+        if (dialRef.current.hasPointerCapture(pointerId)) {
+          dialRef.current.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore if pointer capture is already released or unsupported
+      }
+    }
+
+    if (commitCoords) {
+      selectFromPointer(commitCoords.x, commitCoords.y, true);
+    }
+  };
+
+  React.useEffect(() => {
+    if (disabled) {
+      stopDragging(null);
+    }
+    return () => {
+      cleanupWindowListenersRef.current?.();
+      cleanupWindowListenersRef.current = null;
+      isDraggingRef.current = false;
+      activePointerIdRef.current = null;
+    };
+  }, [disabled]);
+
   const handleDialPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    e.preventDefault();
+    hourInputRef.current?.blur();
+    minuteInputRef.current?.blur();
+    setEditingField(null);
+
+    stopDragging(null);
+
     isDraggingRef.current = true;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    activePointerIdRef.current = e.pointerId;
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Fallback gracefully to window-level pointer listeners
+    }
+
+    const onWindowPointerMove = (ev: PointerEvent) => {
+      if (!isDraggingRef.current || ev.pointerId !== activePointerIdRef.current) return;
+      if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) {
+        stopDragging({ x: ev.clientX, y: ev.clientY });
+        return;
+      }
+      selectFromPointer(ev.clientX, ev.clientY, false);
+    };
+
+    const onWindowPointerUp = (ev: PointerEvent) => {
+      if (!isDraggingRef.current || ev.pointerId !== activePointerIdRef.current) return;
+      stopDragging({ x: ev.clientX, y: ev.clientY });
+    };
+
+    const onWindowPointerCancel = (ev: PointerEvent) => {
+      if (!isDraggingRef.current || ev.pointerId !== activePointerIdRef.current) return;
+      stopDragging(null);
+    };
+
+    const onWindowBlur = () => {
+      stopDragging(null);
+    };
+
+    window.addEventListener('pointermove', onWindowPointerMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    window.addEventListener('blur', onWindowBlur);
+
+    cleanupWindowListenersRef.current = () => {
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerCancel);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+
     selectFromPointer(e.clientX, e.clientY, false);
   };
 
-  const handleDialPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || !isDraggingRef.current) return;
-    selectFromPointer(e.clientX, e.clientY, false);
-  };
-
-  const handleDialPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || !isDraggingRef.current) return;
-    isDraggingRef.current = false;
-    selectFromPointer(e.clientX, e.clientY, true);
+  const handleDialPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId === activePointerIdRef.current) {
+      stopDragging(null);
+    }
   };
 
   const adjustActiveUnit = (delta: number) => {
@@ -81,10 +185,90 @@ export function Clock24Panel({
     if (mode === 'hour') {
       const nextHour = (hour + delta + 24) % 24;
       onChange(nextHour, minute);
+      setHourDraft(pad2(nextHour));
     } else {
       const nextMinute = (minute + delta + 60) % 60;
       onChange(hour, nextMinute);
+      setMinuteDraft(pad2(nextMinute));
     }
+  };
+
+  const enterEditMode = (field: 'hour' | 'minute') => {
+    if (disabled) return;
+    setMode(field);
+    if (field === 'hour') {
+      setHourDraft(pad2(hour));
+      setEditingField('hour');
+      requestAnimationFrame(() => {
+        hourInputRef.current?.focus();
+        hourInputRef.current?.select();
+      });
+    } else {
+      setMinuteDraft(pad2(minute));
+      setEditingField('minute');
+      requestAnimationFrame(() => {
+        minuteInputRef.current?.focus();
+        minuteInputRef.current?.select();
+      });
+    }
+  };
+
+  const handleTouchTapCheck = (field: 'hour' | 'minute', e: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled || e.pointerType === 'mouse') return;
+    const nowMs = Date.now();
+    const prev = lastTouchTapRef.current;
+    if (prev && prev.field === field && nowMs - prev.time < 350) {
+      lastTouchTapRef.current = null;
+      enterEditMode(field);
+    } else {
+      lastTouchTapRef.current = { field, time: nowMs };
+    }
+  };
+
+  const handleHourChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    if (digits === '') {
+      setHourDraft('');
+      return;
+    }
+    if (digits.length === 1) {
+      const d = Number(digits);
+      if (d >= 3) {
+        setHourDraft(pad2(d));
+        onChange(d, minute);
+        enterEditMode('minute');
+      } else {
+        setHourDraft(digits);
+        onChange(d, minute);
+      }
+      return;
+    }
+    const clamped = Math.min(23, Number(digits));
+    setHourDraft(pad2(clamped));
+    onChange(clamped, minute);
+    enterEditMode('minute');
+  };
+
+  const handleMinuteChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    if (digits === '') {
+      setMinuteDraft('');
+      return;
+    }
+    if (digits.length === 1) {
+      const d = Number(digits);
+      if (d >= 6) {
+        setMinuteDraft(pad2(d));
+        onChange(hour, d);
+      } else {
+        setMinuteDraft(digits);
+        onChange(hour, d);
+      }
+      return;
+    }
+    const clamped = Math.min(59, Number(digits));
+    setMinuteDraft(pad2(clamped));
+    onChange(hour, clamped);
   };
 
   const DIAL_SIZE = 240;
@@ -100,39 +284,133 @@ export function Clock24Panel({
 
   return (
     <div className={`space-y-4 ${disabled ? 'opacity-45 pointer-events-none select-none' : ''}`}>
-      {/* Interactive Digital Readout Mode Switcher */}
+      {/* Interactive Digital Readout: Single-click switches dial mode; Double-click switches to keyboard input */}
       <div className="flex items-center justify-center gap-2">
-        <button
-          type="button"
-          onClick={() => setMode('hour')}
-          aria-pressed={mode === 'hour'}
-          aria-label="切換為調整小時"
-          disabled={disabled}
-          className={`h-12 w-16 rounded-xl font-mono-tabular text-2xl font-semibold border transition-colors ${
-            mode === 'hour'
-              ? 'bg-teal-50 dark:bg-teal-950/70 border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-300'
-              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-          }`}
-        >
-          {pad2(hour)}
-        </button>
+        {editingField === 'hour' ? (
+          <input
+            ref={hourInputRef}
+            type="text"
+            inputMode="numeric"
+            maxLength={2}
+            disabled={disabled}
+            value={hourDraft}
+            aria-label="輸入小時（00 至 23）"
+            onBlur={() => {
+              setEditingField((prev) => (prev === 'hour' ? null : prev));
+              setHourDraft(pad2(hour));
+            }}
+            onChange={(e) => handleHourChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                const next = (hour + 1) % 24;
+                onChange(next, minute);
+                setHourDraft(pad2(next));
+                requestAnimationFrame(() => hourInputRef.current?.select());
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                const next = (hour + 23) % 24;
+                onChange(next, minute);
+                setHourDraft(pad2(next));
+                requestAnimationFrame(() => hourInputRef.current?.select());
+              } else if (e.key === 'Enter' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                e.stopPropagation();
+                enterEditMode('minute');
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setEditingField(null);
+              }
+            }}
+            className="h-12 w-16 rounded-xl font-mono-tabular text-2xl font-semibold text-center border bg-teal-50 dark:bg-teal-950/70 border-teal-400 dark:border-teal-600 text-teal-800 dark:text-teal-300 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMode('hour')}
+            onDoubleClick={() => enterEditMode('hour')}
+            onPointerUp={(e) => handleTouchTapCheck('hour', e)}
+            aria-pressed={mode === 'hour'}
+            aria-label={`小時 ${pad2(hour)}（點一下切換圓盤，連點兩下鍵盤輸入）`}
+            title="點一下切換圓盤，連點兩下鍵盤輸入"
+            disabled={disabled}
+            className={`h-12 w-16 rounded-xl font-mono-tabular text-2xl font-semibold border transition-colors touch-manipulation ${
+              mode === 'hour'
+                ? 'bg-teal-50 dark:bg-teal-950/70 border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-300'
+                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+            }`}
+          >
+            {pad2(hour)}
+          </button>
+        )}
+
         <span aria-hidden="true" className="text-2xl font-bold text-slate-400 dark:text-slate-500">
           :
         </span>
-        <button
-          type="button"
-          onClick={() => setMode('minute')}
-          aria-pressed={mode === 'minute'}
-          aria-label="切換為調整分鐘"
-          disabled={disabled}
-          className={`h-12 w-16 rounded-xl font-mono-tabular text-2xl font-semibold border transition-colors ${
-            mode === 'minute'
-              ? 'bg-teal-50 dark:bg-teal-950/70 border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-300'
-              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
-          }`}
-        >
-          {pad2(minute)}
-        </button>
+
+        {editingField === 'minute' ? (
+          <input
+            ref={minuteInputRef}
+            type="text"
+            inputMode="numeric"
+            maxLength={2}
+            disabled={disabled}
+            value={minuteDraft}
+            aria-label="輸入分鐘（00 至 59）"
+            onBlur={() => {
+              setEditingField((prev) => (prev === 'minute' ? null : prev));
+              setMinuteDraft(pad2(minute));
+            }}
+            onChange={(e) => handleMinuteChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                const next = (minute + 1) % 60;
+                onChange(hour, next);
+                setMinuteDraft(pad2(next));
+                requestAnimationFrame(() => minuteInputRef.current?.select());
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                const next = (minute + 59) % 60;
+                onChange(hour, next);
+                setMinuteDraft(pad2(next));
+                requestAnimationFrame(() => minuteInputRef.current?.select());
+              } else if (e.key === 'ArrowLeft' || (e.key === 'Backspace' && minuteDraft === '')) {
+                e.preventDefault();
+                enterEditMode('hour');
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                setEditingField(null);
+                onConfirm?.();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setEditingField(null);
+              }
+            }}
+            className="h-12 w-16 rounded-xl font-mono-tabular text-2xl font-semibold text-center border bg-teal-50 dark:bg-teal-950/70 border-teal-400 dark:border-teal-600 text-teal-800 dark:text-teal-300 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMode('minute')}
+            onDoubleClick={() => enterEditMode('minute')}
+            onPointerUp={(e) => handleTouchTapCheck('minute', e)}
+            aria-pressed={mode === 'minute'}
+            aria-label={`分鐘 ${pad2(minute)}（點一下切換圓盤，連點兩下鍵盤輸入）`}
+            title="點一下切換圓盤，連點兩下鍵盤輸入"
+            disabled={disabled}
+            className={`h-12 w-16 rounded-xl font-mono-tabular text-2xl font-semibold border transition-colors touch-manipulation ${
+              mode === 'minute'
+                ? 'bg-teal-50 dark:bg-teal-950/70 border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-300'
+                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+            }`}
+          >
+            {pad2(minute)}
+          </button>
+        )}
       </div>
 
       {/* Interactive Analog 24-Hour Clock Dial */}
@@ -140,8 +418,8 @@ export function Clock24Panel({
         <div
           ref={dialRef}
           onPointerDown={handleDialPointerDown}
-          onPointerMove={handleDialPointerMove}
-          onPointerUp={handleDialPointerUp}
+          onPointerCancel={handleDialPointerCancel}
+          onDragStart={(e) => e.preventDefault()}
           style={{ width: DIAL_SIZE, height: DIAL_SIZE }}
           className="relative rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 select-none touch-none cursor-pointer"
         >

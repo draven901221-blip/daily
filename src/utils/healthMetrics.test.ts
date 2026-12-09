@@ -13,18 +13,22 @@ import {
   filterRecordsByPeriod,
   filterRecordsByRange,
   filterRecordsLastMonth,
+  findDueMedications,
   generateSeedRecords,
   getAgeBpReferenceRange,
   getAgeHrReferenceRange,
   getBmiReferenceRange,
   getSelectableYears,
+  getSuggestedTimesForCount,
   getWeightReferenceRange,
   isHomeDraftExpired,
   mergeImportedRecords,
+  normalizeMedicationTimes,
   parseRecordsFromCsv,
   recordsToCsv,
   resolvePeriodRange,
   stepPeriodSelection,
+  toggleMedicationDoseTime,
   validateEntryInput,
 } from './healthMetrics';
 
@@ -394,4 +398,27 @@ test('resolvePeriodRange, stepPeriodSelection, and filterRecordsByRange support 
 
   const years = getSelectableYears(seed, ref);
   assert.ok(years.includes(2026) && years.includes(2025));
+});
+
+test('medication reminder helpers normalize times, find due medications, and toggle daily dose circles', () => {
+  assert.deepEqual(normalizeMedicationTimes(['20:00', '08:00', '08:00', 'invalid']), ['08:00', '20:00']);
+  assert.deepEqual(getSuggestedTimesForCount(3), ['08:00', '12:30', '19:00']);
+  assert.deepEqual(getSuggestedTimesForCount(3, ['07:30']), ['07:30', '08:00', '12:30']);
+
+  const meds = [
+    { id: 'm1', name: '降血壓藥', pillsPerDose: 1, times: ['08:00', '20:00'], enabled: true },
+    { id: 'm2', name: '維他命', pillsPerDose: 2, times: ['08:00'], enabled: false },
+    { id: 'm3', name: '葉黃素', pillsPerDose: 1, times: ['12:30'], enabled: true },
+  ];
+
+  const dueAt8 = findDueMedications(meds, '08:00');
+  assert.equal(dueAt8.length, 1);
+  assert.equal(dueAt8[0].id, 'm1');
+
+  let logs = toggleMedicationDoseTime({}, '2026-12-08', 'm1', '08:00');
+  assert.deepEqual(logs['2026-12-08']['m1'], ['08:00']);
+  logs = toggleMedicationDoseTime(logs, '2026-12-08', 'm1', '20:00');
+  assert.deepEqual(logs['2026-12-08']['m1'], ['08:00', '20:00']);
+  logs = toggleMedicationDoseTime(logs, '2026-12-08', 'm1', '08:00');
+  assert.deepEqual(logs['2026-12-08']['m1'], ['20:00']);
 });

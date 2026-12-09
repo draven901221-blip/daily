@@ -1291,3 +1291,97 @@ export function generateSeedRecords(referenceDate: Date = new Date()): HealthRec
 
   return sortRecordsDesc(records);
 }
+
+export interface MedicationReminder {
+  id: string;
+  name: string;
+  pillsPerDose: number;
+  times: string[]; // sorted unique HH:mm (length = doses per day)
+  enabled: boolean;
+}
+
+export type MedicationDailyLogs = Record<string, Record<string, string[]>>;
+
+const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function getTodayDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function normalizeMedicationTimes(times: string[]): string[] {
+  const valid = times
+    .map((t) => t.trim())
+    .filter((t) => TIME_HHMM_REGEX.test(t));
+  return Array.from(new Set(valid)).sort((a, b) => a.localeCompare(b));
+}
+
+const DEFAULT_DOSE_PRESETS: Record<number, string[]> = {
+  1: ['08:00'],
+  2: ['08:00', '20:00'],
+  3: ['08:00', '12:30', '19:00'],
+  4: ['08:00', '12:00', '17:00', '21:00'],
+  5: ['07:30', '11:00', '14:30', '18:00', '21:30'],
+  6: ['07:00', '10:00', '13:00', '16:00', '19:00', '22:00'],
+};
+
+export function getSuggestedTimesForCount(count: number, currentTimes: string[] = []): string[] {
+  const safeCount = Math.max(1, Math.min(8, Math.round(count)));
+  const cleanCurrent = currentTimes.filter((t) => TIME_HHMM_REGEX.test(t));
+  if (cleanCurrent.length === safeCount) {
+    return cleanCurrent;
+  }
+  if (cleanCurrent.length > safeCount) {
+    return cleanCurrent.slice(0, safeCount);
+  }
+  const preset = DEFAULT_DOSE_PRESETS[safeCount] ?? DEFAULT_DOSE_PRESETS[4];
+  const result = [...cleanCurrent];
+  for (const candidate of preset) {
+    if (result.length >= safeCount) break;
+    if (!result.includes(candidate)) {
+      result.push(candidate);
+    }
+  }
+  let fallbackHour = 8;
+  while (result.length < safeCount && fallbackHour < 24) {
+    const t = `${String(fallbackHour).padStart(2, '0')}:00`;
+    if (!result.includes(t)) {
+      result.push(t);
+    }
+    fallbackHour++;
+  }
+  return result.sort((a, b) => a.localeCompare(b));
+}
+
+export function findDueMedications(
+  medications: MedicationReminder[],
+  currentHHMM: string
+): MedicationReminder[] {
+  if (!TIME_HHMM_REGEX.test(currentHHMM)) return [];
+  return medications.filter((m) => m.enabled && m.times.includes(currentHHMM));
+}
+
+export function toggleMedicationDoseTime(
+  logs: MedicationDailyLogs,
+  dateKey: string,
+  medicationId: string,
+  doseTime: string
+): MedicationDailyLogs {
+  const dayLogs = logs[dateKey] ?? {};
+  const existing = dayLogs[medicationId] ?? [];
+  const exists = existing.includes(doseTime);
+  const nextMedLogs = exists
+    ? existing.filter((t) => t !== doseTime)
+    : [...existing, doseTime];
+
+  return {
+    ...logs,
+    [dateKey]: {
+      ...dayLogs,
+      [medicationId]: nextMedLogs,
+    },
+  };
+}
+
