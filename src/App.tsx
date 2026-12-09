@@ -458,14 +458,9 @@ export default function App() {
         {editingRecord && (
           <div className="p-5 sm:p-6">
             <div className="flex items-center justify-between gap-4 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h2 id="edit-record-dialog-title" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                  修改身體數據紀錄
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  更新日期時間、量測部位、收縮壓、舒張壓、心率、身高與體重
-                </p>
-              </div>
+              <h2 id="edit-record-dialog-title" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                修改身體數據紀錄
+              </h2>
               <button
                 type="button"
                 onClick={() => setEditingRecord(null)}

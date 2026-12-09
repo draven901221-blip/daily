@@ -96,10 +96,8 @@ export function TrendsPage({
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">健康數據趨勢圖表</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {resolvedRange.displayLabel}
-            {resolvedRange.rangeSublabel ? `（${resolvedRange.rangeSublabel}）` : ''} · 共{' '}
+            {resolvedRange.displayLabel} · 共{' '}
             <span className="font-mono-tabular font-semibold text-slate-800 dark:text-slate-100">{stats.count}</span> 筆量測紀錄
-            {period === '1Y' && periodRecords.length > 45 ? '（圖表已依月份彙整平均值）' : ''}
           </p>
         </div>
 
