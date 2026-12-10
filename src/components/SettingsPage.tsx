@@ -65,6 +65,32 @@ export function SettingsPage({
     });
   };
 
+  const handleToggleAlertChannel = (
+    target: 'measurementAlert' | 'medicationAlert',
+    channel: 'notification' | 'popup'
+  ) => {
+    const nextValue = !settings[target][channel];
+    if (
+      channel === 'notification' &&
+      nextValue &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'default'
+    ) {
+      try {
+        void Notification.requestPermission().catch(() => {});
+      } catch {
+        // Ignore notification permission errors in restricted contexts
+      }
+    }
+    onUpdateSettings({
+      ...settings,
+      [target]: {
+        ...settings[target],
+        [channel]: nextValue,
+      },
+    });
+  };
+
   const handleExportCsv = () => {
     const csv = recordsToCsv(records);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -274,6 +300,90 @@ export function SettingsPage({
             })}
           </div>
         </form>
+      </section>
+
+      {/* Reminder Alert Delivery Settings */}
+      <section
+        aria-label="提醒方式設定"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800"
+      >
+        {/* Measurement Reminder Mode */}
+        <div className="p-5 sm:p-6 space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">量測提醒方式</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              勾選量測時間到時要接收通知或顯示彈出視窗（螢幕未開啟時僅跳出通知）
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            {(
+              [
+                { key: 'notification', label: '通知' },
+                { key: 'popup', label: '彈出視窗' },
+              ] as const
+            ).map((opt) => {
+              const checked = settings.measurementAlert[opt.key];
+              return (
+                <label
+                  key={opt.key}
+                  className={`flex items-center gap-2.5 h-11 px-3.5 rounded-lg border text-sm font-medium cursor-pointer transition-colors select-none ${
+                    checked
+                      ? 'border-teal-600 bg-teal-50/70 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => handleToggleAlertChannel('measurementAlert', opt.key)}
+                    aria-label={`量測提醒${opt.label}`}
+                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-teal-700 accent-teal-700 focus:ring-teal-600"
+                  />
+                  <span className="whitespace-nowrap">{opt.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Medication Reminder Mode */}
+        <div className="p-5 sm:p-6 space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">吃藥提醒方式</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              勾選用藥時間到時要接收通知或顯示彈出視窗（螢幕未開啟時會跳出通知並顯示彈窗）
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            {(
+              [
+                { key: 'notification', label: '通知' },
+                { key: 'popup', label: '彈出視窗' },
+              ] as const
+            ).map((opt) => {
+              const checked = settings.medicationAlert[opt.key];
+              return (
+                <label
+                  key={opt.key}
+                  className={`flex items-center gap-2.5 h-11 px-3.5 rounded-lg border text-sm font-medium cursor-pointer transition-colors select-none ${
+                    checked
+                      ? 'border-teal-600 bg-teal-50/70 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => handleToggleAlertChannel('medicationAlert', opt.key)}
+                    aria-label={`吃藥提醒${opt.label}`}
+                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-teal-700 accent-teal-700 focus:ring-teal-600"
+                  />
+                  <span className="whitespace-nowrap">{opt.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       {/* Data Backup & Reset */}

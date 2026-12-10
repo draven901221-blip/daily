@@ -1,5 +1,6 @@
 import {
   ALL_WEEKDAYS,
+  AlertDeliveryPreferences,
   DEFAULT_ENABLED_METRICS,
   EnabledMetrics,
   Gender,
@@ -32,6 +33,7 @@ export interface ReminderSettings {
   time: string; // HH:mm (24h, primary slot for backwards compatibility)
   times: string[]; // sorted unique HH:mm slots
   daysOfWeek: number[]; // 0=Sun..6=Sat
+  snoozeMinutes: number; // 1..120
 }
 
 export interface AppSettings {
@@ -42,6 +44,8 @@ export interface AppSettings {
   ageBase: number | null;
   ageBaseYear: number | null;
   enabledMetrics: EnabledMetrics;
+  measurementAlert: AlertDeliveryPreferences;
+  medicationAlert: AlertDeliveryPreferences;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -52,6 +56,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   ageBase: null,
   ageBaseYear: null,
   enabledMetrics: { ...DEFAULT_ENABLED_METRICS },
+  measurementAlert: { notification: true, popup: true },
+  medicationAlert: { notification: true, popup: true },
 };
 
 function isNumberOrNull(v: unknown): v is number | null {
@@ -169,6 +175,26 @@ export function loadAppSettings(): AppSettings {
         age: typeof rawEnabled?.age === 'boolean' ? rawEnabled.age : true,
         height: typeof rawEnabled?.height === 'boolean' ? rawEnabled.height : true,
       },
+      measurementAlert: {
+        notification:
+          typeof parsed?.measurementAlert?.notification === 'boolean'
+            ? parsed.measurementAlert.notification
+            : true,
+        popup:
+          typeof parsed?.measurementAlert?.popup === 'boolean'
+            ? parsed.measurementAlert.popup
+            : true,
+      },
+      medicationAlert: {
+        notification:
+          typeof parsed?.medicationAlert?.notification === 'boolean'
+            ? parsed.medicationAlert.notification
+            : true,
+        popup:
+          typeof parsed?.medicationAlert?.popup === 'boolean'
+            ? parsed.medicationAlert.popup
+            : true,
+      },
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -228,12 +254,23 @@ export function clearHomeEntryDraft(): void {
   }
 }
 
+export const DEFAULT_MEDICATION_SNOOZE_MINUTES = 10;
+
 const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   enabled: false,
   time: '08:00',
   times: ['08:00'],
   daysOfWeek: [...ALL_WEEKDAYS],
+  snoozeMinutes: DEFAULT_MEDICATION_SNOOZE_MINUTES,
 };
+
+function clampSnoozeMinutes(value: unknown, fallback = DEFAULT_MEDICATION_SNOOZE_MINUTES): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const rounded = Math.round(value);
+    if (rounded >= 1 && rounded <= 120) return rounded;
+  }
+  return fallback;
+}
 
 export function loadReminderSettings(): ReminderSettings {
   try {
@@ -264,6 +301,7 @@ export function loadReminderSettings(): ReminderSettings {
       time: times[0],
       times,
       daysOfWeek,
+      snoozeMinutes: clampSnoozeMinutes(parsed?.snoozeMinutes),
     };
   } catch {
     return DEFAULT_REMINDER_SETTINGS;
@@ -276,6 +314,7 @@ export function saveReminderSettings(settings: ReminderSettings): void {
     const times = cleanTimes.length > 0 ? cleanTimes : [DEFAULT_REMINDER_SETTINGS.time];
     const cleanDays = normalizeMedicationDays(settings.daysOfWeek);
     const daysOfWeek = cleanDays.length > 0 ? cleanDays : [...ALL_WEEKDAYS];
+    const snoozeMinutes = clampSnoozeMinutes(settings.snoozeMinutes);
     window.localStorage.setItem(
       REMINDER_STORAGE_KEY,
       JSON.stringify({
@@ -283,6 +322,7 @@ export function saveReminderSettings(settings: ReminderSettings): void {
         time: times[0],
         times,
         daysOfWeek,
+        snoozeMinutes,
       })
     );
   } catch {
@@ -379,8 +419,6 @@ export function saveMedicationLogs(logs: MedicationDailyLogs): void {
     // Ignore storage quota errors
   }
 }
-
-export const DEFAULT_MEDICATION_SNOOZE_MINUTES = 10;
 
 export function loadMedicationSnoozeMinutes(): number {
   try {

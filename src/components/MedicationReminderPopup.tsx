@@ -38,6 +38,22 @@ export function MedicationReminderPopup({
     }
   }, [alert]);
 
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      const dialog = dialogRef.current;
+      if (
+        document.visibilityState === 'visible' &&
+        alert &&
+        dialog &&
+        !dialog.open
+      ) {
+        dialog.showModal();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [alert]);
+
   return (
     <dialog
       ref={dialogRef}
@@ -59,6 +75,7 @@ export function MedicationReminderPopup({
           <div className="space-y-5">
             {alert.medications.map((med, medIdx) => {
               const takenTimes = todayTakenByMed[med.id] ?? [];
+              const firstUntakenIndex = med.times.findIndex((t) => !takenTimes.includes(t));
 
               return (
                 <section
@@ -98,7 +115,7 @@ export function MedicationReminderPopup({
                   >
                     {med.times.map((doseTime, idx) => {
                       const isTaken = takenTimes.includes(doseTime);
-                      const isDue = doseTime === alert.triggerTime && !isTaken;
+                      const isDue = idx === firstUntakenIndex;
 
                       return (
                         <div key={`${med.id}-${doseTime}`} className="flex flex-col items-center gap-1.5">

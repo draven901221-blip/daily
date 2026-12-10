@@ -12,11 +12,12 @@ import {
   normalizeMedicationDays,
   normalizeMedicationTimes,
 } from '../utils/healthMetrics';
-import { ReminderSettings } from '../utils/storage';
+import { DEFAULT_MEDICATION_SNOOZE_MINUTES, ReminderSettings } from '../utils/storage';
 import { Clock24Panel } from './Clock24Panel';
 import { EntryForm } from './EntryForm';
 
 const REMINDER_FREQUENCY_OPTIONS = [1, 2, 3, 4];
+const SNOOZE_PRESET_OPTIONS = [5, 10, 15, 30];
 
 interface HomeRecordPageProps {
   defaultArm: MeasurementArm;
@@ -72,6 +73,12 @@ export function HomeRecordPage({
   const [reminderDays, setReminderDays] = useState<number[]>(() =>
     reminder.daysOfWeek?.length ? normalizeMedicationDays(reminder.daysOfWeek) : [...ALL_WEEKDAYS]
   );
+  const [reminderSnoozeMinutes, setReminderSnoozeMinutes] = useState<number>(
+    () => reminder.snoozeMinutes ?? DEFAULT_MEDICATION_SNOOZE_MINUTES
+  );
+  const [snoozeDraft, setSnoozeDraft] = useState<string>(() =>
+    String(reminder.snoozeMinutes ?? DEFAULT_MEDICATION_SNOOZE_MINUTES)
+  );
   const [reminderError, setReminderError] = useState<string | null>(null);
   const [editingReminderTimeIndex, setEditingReminderTimeIndex] = useState<number | null>(null);
   const [clockHour, setClockHour] = useState(8);
@@ -113,6 +120,9 @@ export function HomeRecordPage({
     setReminderDays(
       reminder.daysOfWeek?.length ? normalizeMedicationDays(reminder.daysOfWeek) : [...ALL_WEEKDAYS]
     );
+    const initialSnooze = reminder.snoozeMinutes ?? DEFAULT_MEDICATION_SNOOZE_MINUTES;
+    setReminderSnoozeMinutes(initialSnooze);
+    setSnoozeDraft(String(initialSnooze));
     setReminderError(null);
     setEditingReminderTimeIndex(null);
     setReminderModalOpen(true);
@@ -155,6 +165,11 @@ export function HomeRecordPage({
     e.preventDefault();
     const normalizedTimes = normalizeMedicationTimes(reminderTimes);
     const normalizedDays = normalizeMedicationDays(reminderDays);
+    const parsedSnooze = Number(snoozeDraft);
+    const resolvedSnooze =
+      snoozeDraft !== '' && Number.isFinite(parsedSnooze)
+        ? Math.max(1, Math.min(120, Math.round(parsedSnooze)))
+        : reminderSnoozeMinutes;
 
     if (!reminderEnabled) {
       const fallbackTimes =
@@ -174,6 +189,7 @@ export function HomeRecordPage({
         time: fallbackTimes[0],
         times: fallbackTimes,
         daysOfWeek: fallbackDays,
+        snoozeMinutes: resolvedSnooze,
       });
       setReminderModalOpen(false);
       return;
@@ -207,6 +223,7 @@ export function HomeRecordPage({
       time: normalizedTimes[0],
       times: normalizedTimes,
       daysOfWeek: normalizedDays,
+      snoozeMinutes: resolvedSnooze,
     });
     setReminderModalOpen(false);
   };
@@ -443,7 +460,7 @@ export function HomeRecordPage({
           }
         }}
         aria-labelledby={`${modalId}-reminder-title`}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-0 shadow-xl backdrop:bg-slate-900/50 dark:backdrop:bg-black/65 backdrop:backdrop-blur-xs"
+        className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-0 shadow-xl backdrop:bg-slate-900/50 dark:backdrop:bg-black/65 backdrop:backdrop-blur-xs"
       >
         {reminderModalOpen && (
           <div className="p-5 sm:p-6 space-y-4">
@@ -623,6 +640,84 @@ export function HomeRecordPage({
                           )}
                         </div>
                       ))}
+                    </div>
+                  </div>
+
+                  {/* Snooze Interval Setting (matching medication snooze) */}
+                  <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                        稍後再提醒間隔
+                      </span>
+                      <span className="font-mono-tabular text-xs font-semibold text-teal-700 dark:text-teal-400">
+                        {reminderSnoozeMinutes} 分鐘
+                      </span>
+                    </div>
+                    <div role="group" aria-label="量測稍後再提醒預設分鐘數" className="grid grid-cols-4 gap-1.5">
+                      {SNOOZE_PRESET_OPTIONS.map((mins) => {
+                        const active = reminderSnoozeMinutes === mins;
+                        return (
+                          <button
+                            key={mins}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              if (!reminderEnabled) return;
+                              setReminderSnoozeMinutes(mins);
+                              setSnoozeDraft(String(mins));
+                            }}
+                            className={`h-9 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                              active
+                                ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
+                                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {mins} 分鐘
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <label
+                        htmlFor={`${modalId}-reminder-snooze`}
+                        className="text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap"
+                      >
+                        自訂延後時間
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id={`${modalId}-reminder-snooze`}
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={3}
+                          autoComplete="off"
+                          aria-label="自訂量測稍後再提醒分鐘數"
+                          value={snoozeDraft}
+                          onChange={(e) => {
+                            if (!reminderEnabled) return;
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                            setSnoozeDraft(digits);
+                            if (digits !== '') {
+                              const parsed = Number(digits);
+                              if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 120) {
+                                setReminderSnoozeMinutes(parsed);
+                              }
+                            }
+                          }}
+                          onBlur={() => {
+                            const parsed = Number(snoozeDraft);
+                            const clamped =
+                              snoozeDraft !== '' && Number.isFinite(parsed)
+                                ? Math.max(1, Math.min(120, Math.round(parsed)))
+                                : reminderSnoozeMinutes;
+                            setReminderSnoozeMinutes(clamped);
+                            setSnoozeDraft(String(clamped));
+                          }}
+                          className="w-20 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono-tabular text-sm font-semibold text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                        />
+                        <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">分鐘</span>
+                      </div>
                     </div>
                   </div>
                 </fieldset>

@@ -31,6 +31,8 @@ import {
   normalizeMedicationTimes,
   parseRecordsFromCsv,
   recordsToCsv,
+  resolveMeasurementAlertDispatch,
+  resolveMedicationAlertDispatch,
   resolvePeriodRange,
   stepPeriodSelection,
   toggleMedicationDoseTime,
@@ -482,4 +484,43 @@ test('medication reminder helpers normalize times, find due medications, and tog
   assert.equal(isMeasurementReminderDue(measReminder, '08:00', 2), false);
   assert.equal(isMeasurementReminderDue(measReminder, '12:00', 1), false);
   assert.equal(isMeasurementReminderDue({ ...measReminder, enabled: false }, '08:00', 1), false);
+
+  // Alert delivery dispatch (screen on vs screen off & user channel checkboxes)
+  assert.deepEqual(resolveMeasurementAlertDispatch({ notification: true, popup: true }, false), {
+    showPopup: true,
+    sendNotification: true,
+  });
+  assert.deepEqual(resolveMeasurementAlertDispatch({ notification: true, popup: true }, true), {
+    showPopup: false,
+    sendNotification: true,
+  });
+  assert.deepEqual(resolveMeasurementAlertDispatch({ notification: false, popup: true }, true), {
+    showPopup: false,
+    sendNotification: true,
+  });
+  assert.deepEqual(resolveMeasurementAlertDispatch({ notification: true, popup: false }, false), {
+    showPopup: false,
+    sendNotification: true,
+  });
+  assert.deepEqual(resolveMeasurementAlertDispatch({ notification: false, popup: false }, true), {
+    showPopup: false,
+    sendNotification: false,
+  });
+
+  assert.deepEqual(resolveMedicationAlertDispatch({ notification: true, popup: true }, true), {
+    showPopup: true,
+    sendNotification: true,
+  });
+  assert.deepEqual(resolveMedicationAlertDispatch({ notification: false, popup: true }, true), {
+    showPopup: true,
+    sendNotification: true,
+  });
+  assert.deepEqual(resolveMedicationAlertDispatch({ notification: true, popup: false }, false), {
+    showPopup: false,
+    sendNotification: true,
+  });
+  assert.deepEqual(resolveMedicationAlertDispatch({ notification: false, popup: false }, true), {
+    showPopup: false,
+    sendNotification: false,
+  });
 });

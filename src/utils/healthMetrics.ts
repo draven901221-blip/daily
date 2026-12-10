@@ -1492,4 +1492,32 @@ export function isMeasurementReminderDue(
   return reminder.daysOfWeek.includes(dayOfWeek);
 }
 
+export interface AlertDeliveryPreferences {
+  notification: boolean;
+  popup: boolean;
+}
 
+export interface AlertDispatchDecision {
+  showPopup: boolean;
+  sendNotification: boolean;
+}
+
+export function resolveMeasurementAlertDispatch(
+  prefs: AlertDeliveryPreferences,
+  isScreenOff: boolean
+): AlertDispatchDecision {
+  return {
+    showPopup: !isScreenOff && prefs.popup,
+    sendNotification: isScreenOff ? prefs.notification || prefs.popup : prefs.notification,
+  };
+}
+
+export function resolveMedicationAlertDispatch(
+  prefs: AlertDeliveryPreferences,
+  isScreenOff: boolean
+): AlertDispatchDecision {
+  return {
+    showPopup: prefs.popup,
+    sendNotification: isScreenOff ? prefs.notification || prefs.popup : prefs.notification,
+  };
+}

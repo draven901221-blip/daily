@@ -19,6 +19,8 @@ import {
   isMeasurementReminderDue,
   mergeImportedRecords,
   mergeMedicationsForAlert,
+  resolveMeasurementAlertDispatch,
+  resolveMedicationAlertDispatch,
   sortRecordsDesc,
   toggleMedicationDoseTime,
 } from './utils/healthMetrics';
@@ -59,8 +61,34 @@ export default function App() {
   medicationsRef.current = medications;
   const medicationLogsRef = useRef<MedicationDailyLogs>(medicationLogs);
   medicationLogsRef.current = medicationLogs;
+  const settingsRef = useRef<AppSettings>(settings);
+  settingsRef.current = settings;
+  const reminderRef = useRef<ReminderSettings>(reminder);
+  reminderRef.current = reminder;
   const [editingRecord, setEditingRecord] = useState<HealthRecord | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const isScreenOff = () =>
+    typeof document !== 'undefined' && document.visibilityState !== 'visible';
+
+  const sendBrowserNotification = (title: string, body: string) => {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+      return;
+    }
+    try {
+      const notif = new Notification(title, { body });
+      notif.onclick = () => {
+        try {
+          window.focus();
+          notif.close();
+        } catch {
+          // Ignore focus/close errors
+        }
+      };
+    } catch {
+      // Ignore notification delivery errors
+    }
+  };
 
   useEffect(() => {
     saveStoredRecords(records);
@@ -92,15 +120,18 @@ export default function App() {
       if (lastReminderStampRef.current === dayStamp) return;
       lastReminderStampRef.current = dayStamp;
 
-      setActiveMeasurementAlert({ triggerTime: currentHHMM });
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          new Notification('日誌量測提醒', {
-            body: `現在是 ${currentHHMM}，記得測量並紀錄今天的身體數據`,
-          });
-        } catch {
-          // Ignore notification delivery errors
-        }
+      const decision = resolveMeasurementAlertDispatch(
+        settingsRef.current.measurementAlert,
+        isScreenOff()
+      );
+      if (decision.showPopup) {
+        setActiveMeasurementAlert({ triggerTime: currentHHMM });
+      }
+      if (decision.sendNotification) {
+        sendBrowserNotification(
+          '日誌量測提醒',
+          `現在是 ${currentHHMM}，記得測量並紀錄今天的身體數據`
+        );
       }
     };
 
@@ -150,20 +181,19 @@ export default function App() {
       lastMedAlertStampRef.current = stamp;
       if (pendingMeds.length === 0) return;
 
-      setActiveMedicationAlert({
-        medications: pendingMeds,
-        triggerTime: currentHHMM,
-      });
-
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          const names = pendingMeds.map((m) => `${m.name}（${m.pillsPerDose} 顆）`).join('、');
-          new Notification('日誌吃藥提醒', {
-            body: `現在是 ${currentHHMM}，請記得服用：${names}`,
-          });
-        } catch {
-          // Ignore notification delivery errors
-        }
+      const decision = resolveMedicationAlertDispatch(
+        settingsRef.current.medicationAlert,
+        isScreenOff()
+      );
+      if (decision.showPopup) {
+        setActiveMedicationAlert({
+          medications: pendingMeds,
+          triggerTime: currentHHMM,
+        });
+      }
+      if (decision.sendNotification) {
+        const names = pendingMeds.map((m) => `${m.name}（${m.pillsPerDose} 顆）`).join('、');
+        sendBrowserNotification('日誌吃藥提醒', `現在是 ${currentHHMM}，請記得服用：${names}`);
       }
     };
 
@@ -288,30 +318,30 @@ export default function App() {
       );
       if (pending.length === 0) return;
 
-      setActiveMedicationAlert((prev) => {
-        if (!prev) {
+      const decision = resolveMedicationAlertDispatch(
+        settingsRef.current.medicationAlert,
+        isScreenOff()
+      );
+      if (decision.showPopup) {
+        setActiveMedicationAlert((prev) => {
+          if (!prev) {
+            return {
+              medications: pending,
+              triggerTime: alert.triggerTime,
+            };
+          }
+          const existingIds = new Set(prev.medications.map((m) => m.id));
+          const combined = [...prev.medications, ...pending.filter((m) => !existingIds.has(m.id))];
           return {
-            medications: pending,
-            triggerTime: alert.triggerTime,
+            medications: combined,
+            triggerTime: prev.triggerTime,
           };
-        }
-        const existingIds = new Set(prev.medications.map((m) => m.id));
-        const combined = [...prev.medications, ...pending.filter((m) => !existingIds.has(m.id))];
-        return {
-          medications: combined,
-          triggerTime: prev.triggerTime,
-        };
-      });
+        });
+      }
 
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          const names = pending.map((m) => `${m.name}（${m.pillsPerDose} 顆）`).join('、');
-          new Notification('日誌吃藥提醒（稍後提醒）', {
-            body: `請記得服用：${names}`,
-          });
-        } catch {
-          // Ignore notification delivery errors
-        }
+      if (decision.sendNotification) {
+        const names = pending.map((m) => `${m.name}（${m.pillsPerDose} 顆）`).join('、');
+        sendBrowserNotification('日誌吃藥提醒（稍後提醒）', `請記得服用：${names}`);
       }
     }, delayMs);
 
@@ -320,18 +350,19 @@ export default function App() {
 
   const handleSnoozeMeasurementAlert = (alert: ActiveMeasurementAlert) => {
     setActiveMeasurementAlert(null);
-    const delayMs = Math.max(1, Math.min(120, Math.round(medSnoozeMinutes))) * 60 * 1000;
+    const mins = reminderRef.current.snoozeMinutes || 10;
+    const delayMs = Math.max(1, Math.min(120, Math.round(mins))) * 60 * 1000;
     const timerId = window.setTimeout(() => {
       snoozeTimerIdsRef.current = snoozeTimerIdsRef.current.filter((id) => id !== timerId);
-      setActiveMeasurementAlert({ triggerTime: alert.triggerTime });
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          new Notification('日誌量測提醒（稍後提醒）', {
-            body: '記得測量並紀錄今天的身體數據',
-          });
-        } catch {
-          // Ignore notification delivery errors
-        }
+      const decision = resolveMeasurementAlertDispatch(
+        settingsRef.current.measurementAlert,
+        isScreenOff()
+      );
+      if (decision.showPopup) {
+        setActiveMeasurementAlert({ triggerTime: alert.triggerTime });
+      }
+      if (decision.sendNotification) {
+        sendBrowserNotification('日誌量測提醒（稍後提醒）', '記得測量並紀錄今天的身體數據');
       }
     }, delayMs);
 
@@ -518,7 +549,7 @@ export default function App() {
 
       <MeasurementReminderPopup
         alert={activeMeasurementAlert}
-        snoozeMinutes={medSnoozeMinutes}
+        snoozeMinutes={reminder.snoozeMinutes}
         showGoToHome={activeTab !== 'home'}
         onGoToHome={() => {
           setActiveMeasurementAlert(null);
