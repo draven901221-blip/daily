@@ -18,7 +18,6 @@ import {
   getTodayDateKey,
   isMeasurementReminderDue,
   mergeImportedRecords,
-  mergeMedicationsForAlert,
   resolveMeasurementAlertDispatch,
   resolveMedicationAlertDispatch,
   sortRecordsDesc,
@@ -290,12 +289,13 @@ export default function App() {
     setMedicationLogs((prev) => toggleMedicationDoseTime(prev, todayKey, medicationId, doseTime));
   };
 
-  const handlePreviewMedicationPopup = (med: MedicationReminder) => {
-    const triggerTime = med.times[0] ?? '08:00';
-    const mergedMeds = mergeMedicationsForAlert(medications, triggerTime, med);
+  const handlePreviewMedicationPopup = () => {
+    const enabledMeds = medications.filter((m) => m.enabled);
+    if (enabledMeds.length === 0) return;
+    const triggerTime = enabledMeds[0]?.times[0] ?? '08:00';
     setMenuOpen(false);
     setActiveMedicationAlert({
-      medications: mergedMeds,
+      medications: enabledMeds,
       triggerTime,
       isPreview: true,
     });

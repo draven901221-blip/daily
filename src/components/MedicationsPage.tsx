@@ -20,7 +20,7 @@ interface MedicationsPageProps {
   onToggleMedicationEnabled: (id: string) => void;
   onDeleteMedication: (id: string) => void;
   onToggleDose: (medicationId: string, doseTime: string) => void;
-  onPreviewPopup: (med: MedicationReminder) => void;
+  onPreviewPopup: () => void;
 }
 
 const FREQUENCY_OPTIONS = [1, 2, 3, 4];
@@ -189,7 +189,7 @@ export function MedicationsPage({
           </p>
         </div>
 
-        <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2 shrink-0">
+        <div className="w-full sm:w-auto flex items-start justify-between sm:justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={openAddModal}
@@ -199,14 +199,28 @@ export function MedicationsPage({
             <span>新增用藥提醒</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setSnoozeModalOpen(true)}
-            className="h-11 px-3.5 sm:px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Clock className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-            <span>稍後提醒（{snoozeMinutes} 分鐘）</span>
-          </button>
+          <div className="flex flex-col items-end gap-2">
+            <button
+              type="button"
+              onClick={() => setSnoozeModalOpen(true)}
+              className="h-11 px-3.5 sm:px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Clock className="w-4 h-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+              <span>稍後提醒（{snoozeMinutes} 分鐘）</span>
+            </button>
+
+            {medications.length > 0 && (
+              <button
+                type="button"
+                disabled={!medications.some((m) => m.enabled)}
+                onClick={onPreviewPopup}
+                className="h-11 px-3 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/50 text-xs font-medium text-teal-800 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-teal-50/70 dark:disabled:hover:bg-teal-950/50 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>預覽提醒視窗</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -315,14 +329,6 @@ export function MedicationsPage({
 
                 {/* Action Row */}
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => onPreviewPopup(med)}
-                    className="h-9 px-3 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/50 text-xs font-medium text-teal-800 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 inline-flex items-center gap-1.5"
-                  >
-                    <Bell className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>預覽提醒視窗</span>
-                  </button>
                   <button
                     type="button"
                     onClick={() => openEditModal(med)}
